@@ -395,7 +395,7 @@ export const gitClient = {
   async getCommitDiff(
     repoPath: string,
     commitHash: string,
-    maxLines = 900,
+    maxLines = 3500,
   ): Promise<IDiffLineItem[]> {
     if (repoPath === DEMO_REPO_PATH || !getApp()) {
       return getDemoCommitDiff(commitHash);
@@ -406,7 +406,7 @@ export const gitClient = {
   async getStashDiff(
     repoPath: string,
     selector: string,
-    maxLines = 900,
+    maxLines = 3500,
   ): Promise<IDiffLineItem[]> {
     if (repoPath === DEMO_REPO_PATH || !getApp()) {
       return getDemoCommitDiff(selector);

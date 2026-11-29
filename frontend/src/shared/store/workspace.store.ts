@@ -13,7 +13,8 @@ export interface IWorkspaceUiState {
   themeMode: ThemeMode;
   activeDock: DockSection;
   isSidebarOpen: boolean;
-  isInspectorOpen: boolean;
+  isZenMode: boolean;
+  isCenterPeekOpen: boolean;
   isQuickOrbOpen: boolean;
   isCommandPaletteOpen: boolean;
   selectedCommitHash: string | null;
@@ -29,7 +30,10 @@ export interface IWorkspaceUiState {
   setActiveDock: (dock: DockSection) => void;
   toggleSidebar: () => void;
   setSidebarOpen: (open: boolean) => void;
-  setInspectorOpen: (open: boolean) => void;
+  toggleZenMode: () => void;
+  setZenMode: (zen: boolean) => void;
+  openCenterPeek: (hash: string, tab?: "overview" | "diff") => void;
+  closeCenterPeek: () => void;
   setQuickOrbOpen: (open: boolean) => void;
   toggleQuickOrb: () => void;
   setCommandPaletteOpen: (open: boolean) => void;
@@ -54,11 +58,12 @@ const INITIAL_STATE = {
   themeMode: "light" as ThemeMode,
   activeDock: "graph" as DockSection,
   isSidebarOpen: true,
-  isInspectorOpen: true,
+  isZenMode: false,
+  isCenterPeekOpen: false,
   isQuickOrbOpen: false,
   isCommandPaletteOpen: false,
   selectedCommitHash: null as string | null,
-  inspectorTab: "overview" as "overview" | "diff",
+  inspectorTab: "diff" as "overview" | "diff",
   fileHistoryPath: null as string | null,
   activeModal: { kind: "none" } as ActiveModalState,
   toasts: [] as IToastNotice[],
@@ -71,6 +76,7 @@ export const useWorkspaceUiStore = create<IWorkspaceUiState>()((set) => ({
     set({
       activeRepoPath,
       selectedCommitHash: null,
+      isCenterPeekOpen: false,
       fileHistoryPath: null,
       activeDock: "graph",
     }),
@@ -86,11 +92,27 @@ export const useWorkspaceUiStore = create<IWorkspaceUiState>()((set) => ({
   },
 
   setActiveDock: (activeDock) =>
-    set({ activeDock, isQuickOrbOpen: false }),
+    set({ activeDock, isQuickOrbOpen: false, isZenMode: false }),
 
-  toggleSidebar: () => set((s) => ({ isSidebarOpen: !s.isSidebarOpen })),
+  toggleSidebar: () =>
+    set((s) => ({
+      isSidebarOpen: !s.isSidebarOpen,
+      isZenMode: false,
+    })),
   setSidebarOpen: (isSidebarOpen) => set({ isSidebarOpen }),
-  setInspectorOpen: (isInspectorOpen) => set({ isInspectorOpen }),
+
+  toggleZenMode: () => set((s) => ({ isZenMode: !s.isZenMode })),
+  setZenMode: (isZenMode) => set({ isZenMode }),
+
+  openCenterPeek: (hash, tab) =>
+    set((s) => ({
+      selectedCommitHash: hash,
+      isCenterPeekOpen: true,
+      inspectorTab: tab ?? s.inspectorTab,
+    })),
+
+  closeCenterPeek: () => set({ isCenterPeekOpen: false }),
+
   setQuickOrbOpen: (isQuickOrbOpen) => set({ isQuickOrbOpen }),
   toggleQuickOrb: () => set((s) => ({ isQuickOrbOpen: !s.isQuickOrbOpen })),
   setCommandPaletteOpen: (isCommandPaletteOpen) => set({ isCommandPaletteOpen }),
@@ -98,12 +120,13 @@ export const useWorkspaceUiStore = create<IWorkspaceUiState>()((set) => ({
   selectCommit: (selectedCommitHash, tab) =>
     set((s) => ({
       selectedCommitHash,
-      isInspectorOpen: selectedCommitHash !== null ? true : s.isInspectorOpen,
+      isCenterPeekOpen: selectedCommitHash !== null,
       inspectorTab: tab ?? s.inspectorTab,
     })),
 
   setInspectorTab: (inspectorTab) => set({ inspectorTab }),
-  setFileHistoryPath: (fileHistoryPath) => set({ fileHistoryPath }),
+  setFileHistoryPath: (fileHistoryPath) =>
+    set({ fileHistoryPath, isCenterPeekOpen: false }),
 
   openModal: (activeModal) =>
     set({ activeModal, isQuickOrbOpen: false }),
@@ -116,7 +139,7 @@ export const useWorkspaceUiStore = create<IWorkspaceUiState>()((set) => ({
     }));
     setTimeout(() => {
       set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
-    }, 3600);
+    }, 3400);
   },
 
   dismissToast: (id) =>

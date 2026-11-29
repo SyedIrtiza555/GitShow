@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from "react";
+import React, { useEffect } from "react";
 import { gitClient } from "@/shared/api-client/gitClient";
 import { ToastStack } from "@/shared/components/GlassPrimitives";
 import { useGlobalShortcuts } from "@/shared/hooks/useGlobalShortcuts";
@@ -19,7 +19,7 @@ import {
   InteractiveRebaseModal,
   useGraphUiStore,
 } from "@/modules/graph";
-import { BlameModal, CommitInspectorCard } from "@/modules/inspector";
+import { BlameModal, CommitCenterPeekModal } from "@/modules/inspector";
 import { ChangesWorkspacePage } from "@/modules/staging";
 import { ConflictResolverPage } from "@/modules/conflicts";
 import {
@@ -30,14 +30,53 @@ import {
 } from "@/modules/automation";
 import { appShellStyles as styles } from "./app-shell.styles";
 
+function WorkspaceSkeleton() {
+  return (
+    <div className={styles.skeletonWrap} role="status">
+      <div className={styles.skeletonSidebar}>
+        <div className="grid grid-cols-2 gap-2">
+          <div className="h-16 rounded-2xl gg-skeleton" />
+          <div className="h-16 rounded-2xl gg-skeleton" />
+        </div>
+        <div className="h-8 rounded-full gg-skeleton" />
+        <div className="space-y-2 mt-2">
+          {[1, 2, 3, 4, 5].map((i) => (
+            <div className="h-10 rounded-2xl gg-skeleton" key={i} />
+          ))}
+        </div>
+      </div>
+
+      <div className={styles.skeletonCanvas}>
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-6">
+            {[1, 2, 3, 4, 5].map((col) => (
+              <div className="h-4 w-24 rounded-full gg-skeleton" key={col} />
+            ))}
+          </div>
+          <div className="h-7 w-48 rounded-full gg-skeleton" />
+        </div>
+        <div className="flex-1 grid grid-cols-5 gap-6 pt-4">
+          {[1, 2, 3, 4, 5].map((lane) => (
+            <div className="flex flex-col items-center gap-10" key={lane}>
+              <div className="h-5 w-5 rounded-full gg-skeleton" />
+              <div className="h-12 w-32 rounded-2xl gg-skeleton" />
+              <div className="h-5 w-5 rounded-full gg-skeleton" />
+              <div className="h-5 w-5 rounded-full gg-skeleton" />
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function AppShell() {
   const activeRepoPath = useWorkspaceUiStore((s) => s.activeRepoPath);
   const candidatePath = useWorkspaceUiStore((s) => s.candidatePath);
   const commitDepth = useWorkspaceUiStore((s) => s.commitDepth);
   const activeDock = useWorkspaceUiStore((s) => s.activeDock);
   const isSidebarOpen = useWorkspaceUiStore((s) => s.isSidebarOpen);
-  const isInspectorOpen = useWorkspaceUiStore((s) => s.isInspectorOpen);
-  const selectedCommitHash = useWorkspaceUiStore((s) => s.selectedCommitHash);
+  const isZenMode = useWorkspaceUiStore((s) => s.isZenMode);
 
   const setActiveRepoPath = useWorkspaceUiStore((s) => s.setActiveRepoPath);
   const setCandidatePath = useWorkspaceUiStore((s) => s.setCandidatePath);
@@ -55,7 +94,6 @@ export function AppShell() {
   const snapshotQuery = useRepoSnapshot(activeRepoPath, commitDepth);
   const mut = useGitRepoMutations(activeRepoPath);
 
-  // Hydrate initial repository, theme, depth, and graph view mode once at startup
   useEffect(() => {
     if (!startupQuery.data) return;
     const { initialRepoPath, candidatePath: cand, settings } = startupQuery.data;
@@ -76,7 +114,6 @@ export function AppShell() {
     setDisplayMode,
   ]);
 
-  // Subscribe to native git.exe and script stream events
   useEffect(() => {
     const offGit = gitClient.onCommandLogged((entry) => appendCommandLog(entry));
     const offOut = gitClient.onScriptOutput((out) => appendScriptLine(out));
@@ -92,22 +129,11 @@ export function AppShell() {
 
   const snapshot = snapshotQuery.data ?? null;
 
-  // Auto-surface Conflicts dock tab when merge/rebase conflicts appear
   useEffect(() => {
     if (snapshot && snapshot.workspace.conflictedCount > 0) {
       setActiveDock("conflicts");
     }
   }, [snapshot?.workspace.conflictedCount, snapshot, setActiveDock]);
-
-  const selectedCommit = useMemo(() => {
-    if (!snapshot) return null;
-    if (!selectedCommitHash) return snapshot.commits[0] ?? null;
-    return (
-      snapshot.commits.find((c) => c.hash === selectedCommitHash) ??
-      snapshot.commits[0] ??
-      null
-    );
-  }, [snapshot, selectedCommitHash]);
 
   const handlePickFolder = async () => {
     const picked = await gitClient.pickRepositoryFolder();
@@ -136,21 +162,31 @@ export function AppShell() {
   const currentBranch =
     snapshot?.branches.find((b) => b.isCurrentHead) ?? null;
 
-  return (
-    <div className={styles.frame}>
-      <BezelLessTitleBar
-        isRefreshing={snapshotQuery.isFetching}
-        onFetch={() => void mut.fetchRepo()}
-        onPickFolder={() => void handlePickFolder()}
-        onPull={() => void mut.pullRepo()}
-        onPush={() => void mut.pushRepo(currentBranch)}
-        onRefresh={() => void mut.invalidateRepo()}
-        onSelectRepo={handleSelectRepo}
-        recentRepos={recentRepos}
-        snapshot={snapshot}
-      />
+  const isInitialLoading =
+    startupQuery.isLoading || (Boolean(activeRepoPath) && snapshotQuery.isLoading);
 
-      {!snapshot ? (
+  return (
+    <div className={isZenMode && snapshot ? styles.frameZen : styles.frame}>
+      {isZenMode && snapshot ? (
+        <div className={styles.zenDragStrip} />
+      ) : (
+        <BezelLessTitleBar
+          isRefreshing={snapshotQuery.isFetching}
+          onFetch={() => void mut.fetchRepo()}
+          onForcePush={() => void mut.forcePushRepo()}
+          onPickFolder={() => void handlePickFolder()}
+          onPull={() => void mut.pullRepo()}
+          onPush={() => void mut.pushRepo(currentBranch)}
+          onRefresh={() => void mut.invalidateRepo()}
+          onSelectRepo={handleSelectRepo}
+          recentRepos={recentRepos}
+          snapshot={snapshot}
+        />
+      )}
+
+      {isInitialLoading ? (
+        <WorkspaceSkeleton />
+      ) : !snapshot ? (
         <WelcomeScreen
           candidatePath={candidatePath}
           onPickFolder={() => void handlePickFolder()}
@@ -159,8 +195,12 @@ export function AppShell() {
         />
       ) : (
         <>
-          <div className={styles.workspaceBody}>
-            {isSidebarOpen && (
+          <div
+            className={
+              isZenMode ? styles.workspaceBodyZen : styles.workspaceBody
+            }
+          >
+            {isSidebarOpen && !isZenMode && (
               <BranchSidebarCard
                 onCheckout={(b) => mut.checkout.mutate(b)}
                 onMerge={(b) =>
@@ -171,17 +211,7 @@ export function AppShell() {
               />
             )}
 
-            {activeDock === "graph" && (
-              <>
-                <GraphCanvasPage snapshot={snapshot} />
-                {isInspectorOpen && (
-                  <CommitInspectorCard
-                    commit={selectedCommit}
-                    snapshot={snapshot}
-                  />
-                )}
-              </>
-            )}
+            {activeDock === "graph" && <GraphCanvasPage snapshot={snapshot} />}
 
             {activeDock === "changes" && (
               <ChangesWorkspacePage snapshot={snapshot} />
@@ -203,7 +233,10 @@ export function AppShell() {
             )}
           </div>
 
-          <FloatingPillDock snapshot={snapshot} />
+          {!isZenMode && <FloatingPillDock snapshot={snapshot} />}
+
+          {/* Persistent Darkened Center-Peek Commit & Smart Per-File Unified Diff Modal */}
+          <CommitCenterPeekModal snapshot={snapshot} />
         </>
       )}
 

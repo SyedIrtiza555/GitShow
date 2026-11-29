@@ -48,12 +48,15 @@ export function CommandPaletteModal({
   const openModal = useWorkspaceUiStore((s) => s.openModal);
   const themeMode = useWorkspaceUiStore((s) => s.themeMode);
   const setThemeMode = useWorkspaceUiStore((s) => s.setThemeMode);
+  const isZenMode = useWorkspaceUiStore((s) => s.isZenMode);
+  const toggleZenMode = useWorkspaceUiStore((s) => s.toggleZenMode);
 
   const displayMode = useGraphUiStore((s) => s.displayMode);
   const setDisplayMode = useGraphUiStore((s) => s.setDisplayMode);
   const toggleChronologicalOrder = useGraphUiStore(
     (s) => s.toggleChronologicalOrder,
   );
+  const resetZoom = useGraphUiStore((s) => s.resetZoom);
 
   const query = useAutomationUiStore((s) => s.paletteQuery);
   const setQuery = useAutomationUiStore((s) => s.setPaletteQuery);
@@ -86,6 +89,22 @@ export function CommandPaletteModal({
         icon: <NetworkIcon className="h-4 w-4 text-sky-500" />,
         run: () =>
           setDisplayMode(displayMode === "swimlane" ? "compact" : "swimlane"),
+      },
+      {
+        id: "toggle-zen",
+        title: isZenMode
+          ? "Exit Zen View (Show Chrome)"
+          : "Enter Zen View (Distraction-Free Canvas · Z)",
+        category: "View",
+        icon: <SparklesIcon className="h-4 w-4 text-sky-500" />,
+        run: toggleZenMode,
+      },
+      {
+        id: "reset-zoom",
+        title: "Reset Swimlane Canvas Zoom to 100% (Ctrl+0)",
+        category: "View",
+        icon: <NetworkIcon className="h-4 w-4 text-sky-500" />,
+        run: resetZoom,
       },
       {
         id: "toggle-time",
@@ -195,10 +214,13 @@ export function CommandPaletteModal({
     query,
     displayMode,
     themeMode,
+    isZenMode,
     onPickFolder,
     onSelectRepo,
     setDisplayMode,
     toggleChronologicalOrder,
+    toggleZenMode,
+    resetZoom,
     setThemeMode,
     setActiveDock,
     openModal,

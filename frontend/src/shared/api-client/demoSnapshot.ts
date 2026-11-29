@@ -675,8 +675,11 @@ export function getDemoCommitDiff(commitHash: string): IDiffLineItem[] {
   return [
     {
       kind: "header",
-      text: `diff --git a/src/modules/graph/swimlane.ts b/src/modules/graph/swimlane.ts (${commitHash.slice(0, 7)})`,
+      text: `diff --git a/src/modules/graph/swimlane.ts b/src/modules/graph/swimlane.ts`,
     },
+    { kind: "header", text: `index ${commitHash.slice(0, 7)}..9b2c1a0 100644` },
+    { kind: "header", text: "--- a/src/modules/graph/swimlane.ts" },
+    { kind: "header", text: "+++ b/src/modules/graph/swimlane.ts" },
     { kind: "hunk", text: "@@ -14,6 +14,10 @@ export function buildSwimlaneEdge()" },
     { kind: "context", text: "   const midY = (fromY + toY) * 0.5;" },
     { kind: "deletion", text: "-  return `M ${fromX} ${fromY} L ${toX} ${toY}`;" },
@@ -685,5 +688,17 @@ export function getDemoCommitDiff(commitHash: string): IDiffLineItem[] {
       text: "+  return `M ${fromX} ${fromY} C ${fromX} ${midY}, ${toX} ${midY}, ${toX} ${toY}`;",
     },
     { kind: "addition", text: "+  // Smooth cubic Bezier connector across Git-Flow swimlanes" },
+    { kind: "context", text: " }" },
+    {
+      kind: "header",
+      text: "diff --git a/src/styles/theme.css b/src/styles/theme.css",
+    },
+    { kind: "header", text: "--- a/src/styles/theme.css" },
+    { kind: "header", text: "+++ b/src/styles/theme.css" },
+    { kind: "hunk", text: "@@ -8,4 +8,6 @@ :root {" },
+    { kind: "context", text: "   --gg-canvas: #eef2f7;" },
+    { kind: "deletion", text: "-  --gg-shadow-card: 0 4px 12px rgba(0, 0, 0, 0.12);" },
+    { kind: "addition", text: "+  --gg-shadow-card: 0 12px 34px -12px rgba(15, 23, 42, 0.07);" },
+    { kind: "addition", text: "+  --gg-ease-out: cubic-bezier(0.23, 1, 0.32, 1);" },
   ];
 }

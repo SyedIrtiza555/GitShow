@@ -1,9 +1,10 @@
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useRef } from "react";
 import {
   ArrowDownIcon,
   ArrowUpIcon,
   CheckIcon,
   CopyIcon,
+  EyeIcon,
   GitBranchPlusIcon,
   GitCommitHorizontalIcon,
   GitMergeIcon,
@@ -27,12 +28,16 @@ import {
   computeSwimlaneLayout,
   NODE_RADIUS,
   TAG_GUTTER_WIDTH,
+  TIME_AXIS_WIDTH,
 } from "../../../utils/swimlaneGeometry";
+import { CommitNodeHoverCard } from "./CommitNodeHoverCard";
 import { swimlaneCanvasStyles as styles } from "./swimlane-svg-canvas.styles";
 
 export interface ISwimlaneSvgCanvasProps {
   snapshot: IRepoSnapshot;
   commits: ICommitNode[];
+  viewportRef: React.RefObject<HTMLDivElement | null>;
+  onLayoutWidthChange?: (baseWidth: number) => void;
   onCheckout: (refOrSha: string) => void;
   onMerge: (sourceRef: string) => void;
   onRebase: (targetRef: string) => void;
@@ -50,9 +55,14 @@ const ARROW_ROLES: Array<{ role: SwimlaneRole; hex: string }> = [
   { role: "stash", hex: "#8B5CF6" },
 ];
 
+const HOVER_STAGE_W = 326;
+const HOVER_STAGE_H = 224;
+
 export function SwimlaneSvgCanvas({
   snapshot,
   commits,
+  viewportRef,
+  onLayoutWidthChange,
   onCheckout,
   onMerge,
   onRebase,
@@ -66,15 +76,49 @@ export function SwimlaneSvgCanvas({
     (s) => s.toggleChronologicalOrder,
   );
   const calloutDensity = useGraphUiStore((s) => s.calloutDensity);
+  const zoomLevel = useGraphUiStore((s) => s.zoomLevel);
+  const stepZoom = useGraphUiStore((s) => s.stepZoom);
   const hoveredHash = useGraphUiStore((s) => s.hoveredHash);
   const setHoveredHash = useGraphUiStore((s) => s.setHoveredHash);
   const contextCommitHash = useGraphUiStore((s) => s.contextCommitHash);
   const setContextCommitHash = useGraphUiStore((s) => s.setContextCommitHash);
 
   const selectedCommitHash = useWorkspaceUiStore((s) => s.selectedCommitHash);
-  const selectCommit = useWorkspaceUiStore((s) => s.selectCommit);
+  const openCenterPeek = useWorkspaceUiStore((s) => s.openCenterPeek);
   const openModal = useWorkspaceUiStore((s) => s.openModal);
   const pushToast = useWorkspaceUiStore((s) => s.pushToast);
+
+  const hideHoverTimerRef = useRef<number | null>(null);
+  const panDragRef = useRef<{
+    active: boolean;
+    startX: number;
+    startY: number;
+    scrollLeft: number;
+    scrollTop: number;
+  }>({ active: false, startX: 0, startY: 0, scrollLeft: 0, scrollTop: 0 });
+
+  const clearHoverTimer = () => {
+    if (hideHoverTimerRef.current !== null) {
+      window.clearTimeout(hideHoverTimerRef.current);
+      hideHoverTimerRef.current = null;
+    }
+  };
+
+  const enterNodeHover = (hash: string) => {
+    clearHoverTimer();
+    setHoveredHash(hash);
+  };
+
+  const scheduleLeaveHover = () => {
+    clearHoverTimer();
+    hideHoverTimerRef.current = window.setTimeout(() => {
+      setHoveredHash(null);
+    }, 170);
+  };
+
+  useEffect(() => {
+    return () => clearHoverTimer();
+  }, []);
 
   const layout = useMemo(
     () =>
@@ -85,14 +129,73 @@ export function SwimlaneSvgCanvas({
     [commits, snapshot.swimlaneColumns, showAllGitFlowLanes, chronologicalOrder],
   );
 
+  useEffect(() => {
+    onLayoutWidthChange?.(layout.totalWidth);
+  }, [layout.totalWidth, onLayoutWidthChange]);
+
+  // Pad bottom/right canvas slightly when a bottom/right commit is hovered so its radial card never clips
+  const canvasBaseWidth = Math.max(layout.totalWidth + 80, 720);
+  const canvasBaseHeight = layout.totalHeight + 140;
+  const scaledWidth = Math.round(canvasBaseWidth * zoomLevel);
+  const scaledHeight = Math.round(canvasBaseHeight * zoomLevel);
+
+  const hoveredNode = useMemo(
+    () => layout.nodes.find((n) => n.commit.hash === hoveredHash) ?? null,
+    [layout.nodes, hoveredHash],
+  );
+
   const contextCommit = useMemo(
     () => commits.find((c) => c.hash === contextCommitHash) ?? null,
     [commits, contextCommitHash],
   );
 
+  // Ctrl/Cmd + Wheel Zoom
+  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    if (e.ctrlKey || e.metaKey) {
+      e.preventDefault();
+      stepZoom(e.deltaY < 0 ? 0.08 : -0.08);
+    }
+  };
+
+  // Smooth Click-and-Drag Panning on empty canvas space
+  const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    const target = e.target as HTMLElement;
+    if (target.closest("button")) return;
+    const el = viewportRef.current;
+    if (!el) return;
+    panDragRef.current = {
+      active: true,
+      startX: e.clientX,
+      startY: e.clientY,
+      scrollLeft: el.scrollLeft,
+      scrollTop: el.scrollTop,
+    };
+  };
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const drag = panDragRef.current;
+    const el = viewportRef.current;
+    if (!drag.active || !el) return;
+    el.scrollLeft = drag.scrollLeft - (e.clientX - drag.startX);
+    el.scrollTop = drag.scrollTop - (e.clientY - drag.startY);
+  };
+
+  const stopPan = () => {
+    panDragRef.current.active = false;
+  };
+
   return (
-    <div className={styles.viewport}>
-      {/* Sticky Frosted Column Headers matching Image 1's named lanes */}
+    <div
+      className={styles.viewport}
+      onMouseDown={handleMouseDown}
+      onMouseLeave={stopPan}
+      onMouseMove={handleMouseMove}
+      onMouseUp={stopPan}
+      onWheel={handleWheel}
+      ref={viewportRef}
+    >
+      {/* Sticky Frosted Column Headers scaled cleanly with zoomLevel */}
       <div className={styles.stickyHeaderRow}>
         <button
           className={styles.timeAxisHeader}
@@ -104,33 +207,38 @@ export function SwimlaneSvgCanvas({
           }
           type="button"
         >
-          <span>Time</span>
-          {chronologicalOrder ? (
-            <ArrowDownIcon className="h-3 w-3 ml-0.5" />
-          ) : (
-            <ArrowUpIcon className="h-3 w-3 ml-0.5" />
-          )}
+          <svg
+            aria-hidden="true"
+            className="pointer-events-none shrink-0"
+            height={1}
+            width={Math.max(36, Math.round(TIME_AXIS_WIDTH * zoomLevel))}
+          />
+          <span className="absolute flex items-center gap-0.5">
+            <span>Time</span>
+            {chronologicalOrder ? (
+              <ArrowDownIcon className="h-3 w-3" />
+            ) : (
+              <ArrowUpIcon className="h-3 w-3" />
+            )}
+          </span>
         </button>
 
         {layout.columns.map((pc) => {
           const isPrimarySpine =
             pc.column.role === "production" || pc.column.role === "develop";
           const meta = SWIMLANE_ROLE_META[pc.column.role];
+          const colScaledW = Math.max(64, Math.round(pc.width * zoomLevel));
 
           return (
-            <div
-              className={styles.colHeaderCell}
-              key={pc.column.id}
-            >
-              {/* Fixed width spacer via SVG so header column width matches SVG lane width without inline style={{}}! */}
+            <div className={styles.colHeaderCell} key={pc.column.id}>
               <svg
                 aria-hidden="true"
                 className="pointer-events-none shrink-0"
                 height={1}
-                width={Math.max(1, pc.width - 24)}
+                width={Math.max(1, colScaledW - 16)}
               />
               <div className="absolute inset-0 flex items-center justify-center gap-1.5 px-2">
-                <span className={cn("h-2.5 w-2.5 rounded-full", meta.dotClass)} />
+                <span className={cn("h-2 w-2 rounded-full shrink-0", meta.dotClass)} />
                 <span
                   className={
                     isPrimarySpine
@@ -140,8 +248,8 @@ export function SwimlaneSvgCanvas({
                 >
                   {pc.column.title}
                 </span>
-                {pc.column.commitCount > 0 && (
-                  <span className="rounded-full bg-[var(--gg-tile)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--gg-ink-muted)] tabular-nums">
+                {pc.column.commitCount > 0 && zoomLevel >= 0.7 && (
+                  <span className="rounded-full bg-[var(--gg-tile)] px-1.5 py-0 text-[9.5px] font-semibold text-[var(--gg-ink-muted)]">
                     {pc.column.commitCount}
                   </span>
                 )}
@@ -168,21 +276,20 @@ export function SwimlaneSvgCanvas({
           );
         })}
 
-        {/* Right Tag Gutter Spacer */}
         <svg
           aria-hidden="true"
           className="shrink-0 pointer-events-none"
           height={1}
-          width={TAG_GUTTER_WIDTH}
+          width={Math.round((TAG_GUTTER_WIDTH + 80) * zoomLevel)}
         />
       </div>
 
-      {/* Main Git-Flow Swimlane SVG Canvas */}
+      {/* Vector Swimlane Canvas scaled crisply via SVG width/height + viewBox */}
       <svg
         className="block"
-        height={layout.totalHeight}
-        viewBox={`0 0 ${layout.totalWidth} ${layout.totalHeight}`}
-        width={layout.totalWidth}
+        height={scaledHeight}
+        viewBox={`0 0 ${canvasBaseWidth} ${canvasBaseHeight}`}
+        width={scaledWidth}
       >
         <defs>
           {ARROW_ROLES.map(({ role, hex }) => (
@@ -214,8 +321,8 @@ export function SwimlaneSvgCanvas({
           </marker>
         </defs>
 
-        {/* 1. Left Vertical Time Axis Arrow (Image 1 signature) */}
-        <g aria-hidden="true" opacity={0.62}>
+        {/* 1. Left Vertical Time Axis Arrow */}
+        <g aria-hidden="true" opacity={0.58}>
           <line
             stroke="#94A3B8"
             strokeWidth={2}
@@ -254,10 +361,10 @@ export function SwimlaneSvgCanvas({
           return pc.railXs.map((rx, subIdx) => (
             <line
               key={`${pc.column.id}-rail-${subIdx}`}
-              opacity={isPrimary ? 0.42 : 0.25}
+              opacity={isPrimary ? 0.4 : 0.22}
               stroke="#94A3B8"
               strokeDasharray={pc.column.role === "stash" ? "4 4" : undefined}
-              strokeWidth={isPrimary ? 2.2 : 1.5}
+              strokeWidth={isPrimary ? 2.1 : 1.5}
               x1={rx}
               x2={rx}
               y1={12}
@@ -279,11 +386,17 @@ export function SwimlaneSvgCanvas({
               fill="none"
               key={edge.id}
               markerEnd={`url(#gg-arrow-${edge.role})`}
-              opacity={isHighlighted ? 1 : 0.86}
+              opacity={
+                hoveredHash
+                  ? isHighlighted
+                    ? 1
+                    : 0.35
+                  : 0.85
+              }
               stroke={edge.colorHex}
               strokeDasharray={edge.isDashed ? "4 3" : undefined}
               strokeLinecap="round"
-              strokeWidth={isHighlighted ? 2.6 : edge.isCrossLane ? 2.1 : 2}
+              strokeWidth={isHighlighted ? 2.8 : edge.isCrossLane ? 2.1 : 2}
             />
           );
         })}
@@ -294,12 +407,12 @@ export function SwimlaneSvgCanvas({
           const isHovered = hoveredHash === node.commit.hash;
           const showFullCard =
             calloutDensity === "all" ||
-            node.isMilestone ||
-            isSelected ||
-            isHovered;
+            (calloutDensity === "smart" && node.isMilestone);
+          const showWhisper =
+            calloutDensity === "smart" && !node.isMilestone && !isHovered;
 
-          const cardW = 166;
-          const cardH = 54;
+          const cardW = 164;
+          const cardH = 52;
           const cardX =
             node.calloutSide === "right"
               ? node.x + 18
@@ -314,13 +427,12 @@ export function SwimlaneSvgCanvas({
           return (
             <g
               key={node.commit.hash}
-              onMouseEnter={() => setHoveredHash(node.commit.hash)}
-              onMouseLeave={() => setHoveredHash(null)}
+              onMouseEnter={() => enterNodeHover(node.commit.hash)}
+              onMouseLeave={scheduleLeaveHover}
             >
-              {/* Callout pointer tick */}
-              {showFullCard && (
+              {showFullCard && !isHovered && (
                 <line
-                  opacity={0.45}
+                  opacity={0.42}
                   stroke={node.colorHex}
                   strokeWidth={1.5}
                   x1={pointerStartX}
@@ -330,8 +442,8 @@ export function SwimlaneSvgCanvas({
                 />
               )}
 
-              {/* Speech-bubble Callout Card or Whisper Label */}
-              {showFullCard ? (
+              {/* Static Callout Note (hidden on the active hovered node so the Radial Hover Card shines unobstructed!) */}
+              {showFullCard && !isHovered && (
                 <foreignObject
                   height={cardH + 8}
                   width={cardW}
@@ -351,10 +463,9 @@ export function SwimlaneSvgCanvas({
                         styles.calloutCard,
                         isSelected && styles.calloutCardSelected,
                       )}
-                      onClick={() => selectCommit(node.commit.hash)}
+                      onClick={() => openCenterPeek(node.commit.hash, "diff")}
                       onContextMenu={(e) => {
                         e.preventDefault();
-                        selectCommit(node.commit.hash);
                         setContextCommitHash(node.commit.hash);
                       }}
                       type="button"
@@ -383,14 +494,16 @@ export function SwimlaneSvgCanvas({
                     </button>
                   </div>
                 </foreignObject>
-              ) : (
+              )}
+
+              {showWhisper && (
                 <foreignObject
                   height={26}
-                  width={152}
+                  width={150}
                   x={
                     node.calloutSide === "right"
                       ? node.x + 15
-                      : Math.max(44, node.x - 167)
+                      : Math.max(44, node.x - 165)
                   }
                   y={node.y - 13}
                 >
@@ -404,10 +517,9 @@ export function SwimlaneSvgCanvas({
                   >
                     <button
                       className={styles.inlineWhisper}
-                      onClick={() => selectCommit(node.commit.hash)}
+                      onClick={() => openCenterPeek(node.commit.hash, "diff")}
                       onContextMenu={(e) => {
                         e.preventDefault();
-                        selectCommit(node.commit.hash);
                         setContextCommitHash(node.commit.hash);
                       }}
                       type="button"
@@ -421,7 +533,7 @@ export function SwimlaneSvgCanvas({
                 </foreignObject>
               )}
 
-              {/* Right-hand Tag Callout Card (Image 1's Tag 0.1 / Tag 0.2 / Tag 1.0 boxes!) */}
+              {/* Right-hand Tag Callout Card */}
               {node.tags.length > 0 && (
                 <>
                   <path
@@ -438,10 +550,9 @@ export function SwimlaneSvgCanvas({
                     <div className={styles.tagCalloutWrap}>
                       <button
                         className={styles.tagCard}
-                        onClick={() => selectCommit(node.commit.hash)}
+                        onClick={() => openCenterPeek(node.commit.hash, "diff")}
                         onContextMenu={(e) => {
                           e.preventDefault();
-                          selectCommit(node.commit.hash);
                           setContextCommitHash(node.commit.hash);
                         }}
                         type="button"
@@ -458,37 +569,49 @@ export function SwimlaneSvgCanvas({
                 </>
               )}
 
-              {/* Outer Halo for HEAD, Selected, or Hovered Commit */}
+              {/* Invisible larger hit target around commit node for effortless hover & click */}
+              <circle
+                className="cursor-pointer"
+                cx={node.x}
+                cy={node.y}
+                fill="transparent"
+                onClick={() => openCenterPeek(node.commit.hash, "diff")}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setContextCommitHash(node.commit.hash);
+                }}
+                r={17}
+              />
+
+              {/* Outer Halo */}
               {(isSelected || isHovered || node.commit.isHeadCommit) && (
                 <circle
+                  className="pointer-events-none"
                   cx={node.x}
                   cy={node.y}
                   fill={node.colorHex}
-                  fillOpacity={isSelected ? 0.28 : 0.18}
-                  r={isSelected ? 15.5 : 13.5}
+                  fillOpacity={isHovered ? 0.32 : isSelected ? 0.26 : 0.16}
+                  r={isHovered ? 16.5 : isSelected ? 15 : 13}
                 />
               )}
 
-              {/* Colored Circular Commit Node (Image 1 vivid node style + Apple crisp white rim) */}
+              {/* Colored Circular Commit Node */}
               <circle
                 className="cursor-pointer"
                 cx={node.x}
                 cy={node.y}
                 fill={node.colorHex}
-                onClick={() => selectCommit(node.commit.hash)}
+                onClick={() => openCenterPeek(node.commit.hash, "diff")}
                 onContextMenu={(e) => {
                   e.preventDefault();
-                  selectCommit(node.commit.hash);
                   setContextCommitHash(node.commit.hash);
                 }}
-                onDoubleClick={() => onCheckout(node.commit.hash)}
-                r={NODE_RADIUS}
+                r={isHovered ? NODE_RADIUS + 1.5 : NODE_RADIUS}
                 stroke="#FFFFFF"
                 strokeDasharray={node.commit.isStash ? "3 2" : undefined}
                 strokeWidth={2.5}
               />
 
-              {/* Inner Bullseye Dot for HEAD or Merge Commit */}
               {node.commit.isHeadCommit && (
                 <circle
                   className="pointer-events-none"
@@ -501,9 +624,45 @@ export function SwimlaneSvgCanvas({
             </g>
           );
         })}
+
+        {/* 5. Top-Layer Radial Satellite Commit Hover Card (rendered last so it floats above all SVG lanes & nodes!) */}
+        {hoveredNode && (() => {
+          const preferLeft =
+            hoveredNode.x + 18 + HOVER_STAGE_W > canvasBaseWidth - 12;
+          const stageX = preferLeft
+            ? Math.max(12, hoveredNode.x - HOVER_STAGE_W - 12)
+            : hoveredNode.x + 14;
+          const stageY = Math.max(
+            6,
+            Math.min(
+              canvasBaseHeight - HOVER_STAGE_H - 8,
+              hoveredNode.y - 68,
+            ),
+          );
+
+          return (
+            <foreignObject
+              height={HOVER_STAGE_H}
+              width={HOVER_STAGE_W}
+              x={stageX}
+              y={stageY}
+            >
+              <CommitNodeHoverCard
+                commit={hoveredNode.commit}
+                onMouseEnter={clearHoverTimer}
+                onMouseLeave={scheduleLeaveHover}
+                onOpenContextActions={(hash) => {
+                  clearHoverTimer();
+                  setHoveredHash(null);
+                  setContextCommitHash(hash);
+                }}
+              />
+            </foreignObject>
+          );
+        })()}
       </svg>
 
-      {/* Minimalist Centered Context Action Sheet on Right-Click */}
+      {/* Context Action Sheet */}
       {contextCommit && (
         <>
           <div
@@ -519,6 +678,18 @@ export function SwimlaneSvgCanvas({
                 {contextCommit.subject}
               </div>
             </div>
+
+            <button
+              className={styles.contextItem}
+              onClick={() => {
+                setContextCommitHash(null);
+                openCenterPeek(contextCommit.hash, "diff");
+              }}
+              type="button"
+            >
+              <EyeIcon className="h-3.5 w-3.5 text-sky-500" />
+              <span>Center-Peek Details & Diffs</span>
+            </button>
 
             <button
               className={styles.contextItem}

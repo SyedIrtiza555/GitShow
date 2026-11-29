@@ -48,7 +48,7 @@ export function CompactGraphList({
   onCheckout,
 }: ICompactGraphListProps) {
   const selectedCommitHash = useWorkspaceUiStore((s) => s.selectedCommitHash);
-  const selectCommit = useWorkspaceUiStore((s) => s.selectCommit);
+  const openCenterPeek = useWorkspaceUiStore((s) => s.openCenterPeek);
   const setContextCommitHash = useGraphUiStore((s) => s.setContextCommitHash);
 
   return (
@@ -68,10 +68,9 @@ export function CompactGraphList({
               isSelected ? styles.rowSelected : styles.rowIdle,
             )}
             key={commit.hash}
-            onClick={() => selectCommit(commit.hash)}
+            onClick={() => openCenterPeek(commit.hash, "diff")}
             onContextMenu={(e) => {
               e.preventDefault();
-              selectCommit(commit.hash);
               setContextCommitHash(commit.hash);
             }}
             onDoubleClick={() => onCheckout(commit.hash)}
