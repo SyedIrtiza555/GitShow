@@ -1,0 +1,7 @@
+build/bin/
+frontend/dist/
+frontend/node_modules/
+*.exe
+*.syso
+.env
+.DS_Store

@@ -1,0 +1,133 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/geist";
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --gg-canvas: #eef2f7;
+  --gg-canvas-accent: radial-gradient(circle at 18% 8%, rgba(56, 189, 248, 0.12), transparent 42%),
+    radial-gradient(circle at 85% 14%, rgba(16, 185, 129, 0.08), transparent 38%),
+    radial-gradient(circle at 50% 92%, rgba(236, 72, 153, 0.06), transparent 44%);
+  --gg-glass: rgba(255, 255, 255, 0.84);
+  --gg-glass-strong: rgba(255, 255, 255, 0.94);
+  --gg-tile: #f5f7fb;
+  --gg-tile-hover: #edf1f8;
+  --gg-border: rgba(255, 255, 255, 0.92);
+  --gg-hairline: rgba(15, 23, 42, 0.06);
+  --gg-ink: #111827;
+  --gg-ink-secondary: #526075;
+  --gg-ink-muted: #8b98ab;
+  --gg-orb: #1d9bf0;
+  --gg-orb-hover: #0a84ff;
+  --gg-shadow-card: 0 14px 38px -12px rgba(15, 23, 42, 0.07), 0 2px 8px -2px rgba(15, 23, 42, 0.04);
+  --gg-shadow-dock: 0 20px 48px -10px rgba(15, 23, 42, 0.13), 0 4px 14px -2px rgba(15, 23, 42, 0.06);
+  --gg-shadow-orb: 0 10px 24px -4px rgba(14, 165, 233, 0.48);
+}
+
+.dark {
+  --gg-canvas: #0c0f15;
+  --gg-canvas-accent: radial-gradient(circle at 18% 8%, rgba(14, 165, 233, 0.14), transparent 42%),
+    radial-gradient(circle at 85% 14%, rgba(16, 185, 129, 0.09), transparent 38%);
+  --gg-glass: rgba(21, 26, 36, 0.82);
+  --gg-glass-strong: rgba(26, 32, 44, 0.94);
+  --gg-tile: rgba(32, 39, 54, 0.72);
+  --gg-tile-hover: rgba(42, 51, 70, 0.85);
+  --gg-border: rgba(255, 255, 255, 0.08);
+  --gg-hairline: rgba(255, 255, 255, 0.07);
+  --gg-ink: #f3f6fb;
+  --gg-ink-secondary: #9aa7bc;
+  --gg-ink-muted: #66758c;
+  --gg-orb: #279af1;
+  --gg-orb-hover: #38bdf8;
+  --gg-shadow-card: 0 18px 42px -12px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.28);
+  --gg-shadow-dock: 0 24px 52px -8px rgba(0, 0, 0, 0.62);
+  --gg-shadow-orb: 0 10px 26px -4px rgba(56, 189, 248, 0.42);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    user-select: none;
+    background-color: var(--gg-canvas);
+    background-image: var(--gg-canvas-accent);
+    color: var(--gg-ink);
+    font-family: "Inter Variable", "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+.gg-drag-region {
+  --wails-draggable: drag;
+}
+
+.gg-no-drag {
+  --wails-draggable: no-drag;
+}
+
+.gg-glass-card {
+  background: var(--gg-glass);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border: 1px solid var(--gg-border);
+  box-shadow: var(--gg-shadow-card);
+}
+
+.gg-glass-popover {
+  background: var(--gg-glass-strong);
+  backdrop-filter: blur(28px);
+  -webkit-backdrop-filter: blur(28px);
+  border: 1px solid var(--gg-border);
+  box-shadow: var(--gg-shadow-dock);
+}
+
+.gg-dock-shell {
+  background: var(--gg-glass-strong);
+  backdrop-filter: blur(26px);
+  -webkit-backdrop-filter: blur(26px);
+  border: 1px solid var(--gg-border);
+  box-shadow: var(--gg-shadow-dock);
+}
+
+.gg-orb-button {
+  background: linear-gradient(180deg, #38bdf8 0%, #0a84ff 100%);
+  box-shadow: var(--gg-shadow-orb);
+}
+
+.gg-orb-button:hover {
+  filter: brightness(1.05);
+  transform: translateY(-1px) scale(1.02);
+}
+
+.gg-mono {
+  font-family: "Geist Variable", "Cascadia Mono", "SF Mono", Consolas, monospace;
+}
+
+.gg-selectable {
+  user-select: text;
+}
+
+/* Minimalist macOS-like thin scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(139, 152, 171, 0.28);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(139, 152, 171, 0.46);
+}

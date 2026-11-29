@@ -1,0 +1,20 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "GitGraphV4",
+  "outputfilename": "GitGraph-v4",
+  "frontend:install": "npm install",
+  "frontend:build": "npm run build",
+  "frontend:dev:watcher": "npm run dev",
+  "frontend:dev:serverUrl": "auto",
+  "info": {
+    "companyName": "GitGraph",
+    "productName": "GitGraph v4",
+    "productVersion": "4.0.0",
+    "copyright": "Copyright 2026",
+    "comments": "Bezel-less macOS-inspired Git-Flow swimlane desktop client"
+  },
+  "author": {
+    "name": "Irtiza",
+    "email": "s.irtizahussain@gmail.com"
+  }
+}
