@@ -21,6 +21,7 @@ type diskSettings struct {
 	LastOpenedRepository string   `json:"lastOpenedRepository"`
 	ThemeMode            string   `json:"themeMode"`
 	DefaultGraphMode     string   `json:"defaultGraphMode"`
+	AnimationsEnabled    *bool    `json:"animationsEnabled"`
 }
 
 type LocalStore struct {
@@ -57,6 +58,7 @@ func defaultSettings() models.AppSettings {
 		LastOpenedRepository: "",
 		ThemeMode:            "light",
 		DefaultGraphMode:     "swimlane",
+		AnimationsEnabled:    true,
 	}
 }
 
@@ -108,12 +110,18 @@ func (s *LocalStore) Load() models.AppSettings {
 		}
 	}
 
+	animations := true
+	if parsed.AnimationsEnabled != nil {
+		animations = *parsed.AnimationsEnabled
+	}
+
 	return models.AppSettings{
 		RecentRepositories:   deduped,
 		CommitDepthLimit:     depth,
 		LastOpenedRepository: strings.TrimSpace(parsed.LastOpenedRepository),
 		ThemeMode:            theme,
 		DefaultGraphMode:     graphMode,
+		AnimationsEnabled:    animations,
 	}
 }
 
@@ -136,12 +144,14 @@ func (s *LocalStore) Save(settings models.AppSettings) {
 		graphMode = "swimlane"
 	}
 
+	anim := settings.AnimationsEnabled
 	out := diskSettings{
 		RecentRepositories:   recent,
 		CommitDepthLimit:     &depth,
 		LastOpenedRepository: settings.LastOpenedRepository,
 		ThemeMode:            theme,
 		DefaultGraphMode:     graphMode,
+		AnimationsEnabled:    &anim,
 	}
 
 	payload, err := json.MarshalIndent(out, "", "  ")

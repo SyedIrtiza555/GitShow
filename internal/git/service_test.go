@@ -69,3 +69,51 @@ func TestGitFlowSnapshotAndStagingEndToEnd(t *testing.T) {
 		t.Errorf("expected production, develop, and feature swimlane roles in snapshot, got %+v", rolesFound)
 	}
 }
+
+func TestPrepareInteractiveRebaseSkipsMergeCommits(t *testing.T) {
+	ctx := context.Background()
+	tmp := t.TempDir()
+
+	runner := NewRunner()
+	svc := NewService(runner, graph.NewLayoutEngine())
+
+	if res := svc.InitializeRepository(ctx, tmp); !res.Ok {
+		t.Fatalf("init failed: %s", res.Message)
+	}
+	runner.Run(ctx, tmp, []string{"config", "user.name", "Irtiza"}, true)
+	runner.Run(ctx, tmp, []string{"config", "user.email", "irtiza@example.com"}, true)
+
+	_ = os.WriteFile(filepath.Join(tmp, "a.txt"), []byte("base\n"), 0o644)
+	svc.StageAllAndCommit(ctx, tmp, "base commit", false)
+	baseRes := runner.Run(ctx, tmp, []string{"rev-parse", "HEAD"}, true)
+	baseSha := string(baseRes.StdOut)
+
+	svc.CreateBranch(ctx, tmp, "feature/x", "main", true)
+	_ = os.WriteFile(filepath.Join(tmp, "b.txt"), []byte("feat\n"), 0o644)
+	svc.StageAllAndCommit(ctx, tmp, "feature commit", false)
+
+	svc.Checkout(ctx, tmp, "main")
+	_ = os.WriteFile(filepath.Join(tmp, "c.txt"), []byte("main\n"), 0o644)
+	svc.StageAllAndCommit(ctx, tmp, "main commit", false)
+
+	mergeRes := svc.MergeBranch(ctx, tmp, "feature/x", true)
+	if !mergeRes.Ok {
+		t.Fatalf("merge failed: %s", mergeRes.Message)
+	}
+
+	plan, err := svc.PrepareInteractiveRebase(ctx, tmp, baseSha)
+	if err != nil {
+		t.Fatalf("PrepareInteractiveRebase failed: %v", err)
+	}
+	if !plan.ContainsMerge {
+		t.Errorf("expected ContainsMerge=true when range includes a merge commit")
+	}
+	for _, e := range plan.Entries {
+		if e.Subject == "Merge branch 'feature/x'" {
+			t.Errorf("merge commit should not be included in rebase todo entries")
+		}
+	}
+	if len(plan.Entries) != 2 {
+		t.Errorf("expected 2 non-merge commits in rebase plan, got %d", len(plan.Entries))
+	}
+}

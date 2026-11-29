@@ -11,6 +11,7 @@ export interface IWorkspaceUiState {
   candidatePath: string;
   commitDepth: number;
   themeMode: ThemeMode;
+  animationsEnabled: boolean;
   activeDock: DockSection;
   isSidebarOpen: boolean;
   isZenMode: boolean;
@@ -27,6 +28,7 @@ export interface IWorkspaceUiState {
   setCandidatePath: (path: string) => void;
   setCommitDepth: (depth: number) => void;
   setThemeMode: (mode: ThemeMode) => void;
+  setAnimationsEnabled: (enabled: boolean) => void;
   setActiveDock: (dock: DockSection) => void;
   toggleSidebar: () => void;
   setSidebarOpen: (open: boolean) => void;
@@ -56,6 +58,7 @@ const INITIAL_STATE = {
   candidatePath: "",
   commitDepth: 50,
   themeMode: "light" as ThemeMode,
+  animationsEnabled: true,
   activeDock: "graph" as DockSection,
   isSidebarOpen: true,
   isZenMode: false,
@@ -90,6 +93,8 @@ export const useWorkspaceUiStore = create<IWorkspaceUiState>()((set) => ({
     }
     set({ themeMode });
   },
+
+  setAnimationsEnabled: (animationsEnabled) => set({ animationsEnabled }),
 
   setActiveDock: (activeDock) =>
     set({ activeDock, isQuickOrbOpen: false, isZenMode: false }),

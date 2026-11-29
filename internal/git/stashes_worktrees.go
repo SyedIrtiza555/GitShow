@@ -244,9 +244,18 @@ func (s *Service) PrepareInteractiveRebase(ctx context.Context, repoPath, baseSh
 	remotes := s.readRemotesSet(ctx, repoPath)
 	unpushed := s.readUnpushedCommitSet(ctx, repoPath, remotes, false)
 
+	// Check if the range contains merge commits (standard git rebase -i skips merge commits)
+	mergeCheck := s.git.Run(ctx, repoPath, []string{"rev-list", "--merges", "--count", base + "..HEAD"}, true)
+	containsMerge := false
+	if mergeCheck.IsSuccess() {
+		if cnt, err := strconv.Atoi(strings.TrimSpace(mergeCheck.StdOut)); err == nil && cnt > 0 {
+			containsMerge = true
+		}
+	}
+
 	logRes := s.git.Run(ctx, repoPath, []string{
 		"-c", "core.quotepath=false",
-		"log", "--reverse", "-z",
+		"log", "--no-merges", "--reverse", "-z",
 		"--format=%H\x1f%h\x1f%P\x1f%an\x1f%s\x1f%B",
 		base + "..HEAD",
 	}, true)
@@ -256,7 +265,6 @@ func (s *Service) PrepareInteractiveRebase(ctx context.Context, repoPath, baseSh
 
 	records := strings.Split(logRes.StdOut, "\x00")
 	entries := make([]models.RebaseTodoEntry, 0, len(records))
-	containsMerge := false
 	hasPushed := false
 
 	for _, raw := range records {
@@ -273,6 +281,7 @@ func (s *Service) PrepareInteractiveRebase(ctx context.Context, repoPath, baseSh
 		parents := strings.Fields(fields[2])
 		if len(parents) > 1 {
 			containsMerge = true
+			continue
 		}
 		_, isUnpushed := unpushed[hash]
 		isPushed := len(remotes) > 0 && !isUnpushed
@@ -294,6 +303,9 @@ func (s *Service) PrepareInteractiveRebase(ctx context.Context, repoPath, baseSh
 	}
 
 	if len(entries) == 0 {
+		if containsMerge {
+			return nil, fmt.Errorf("only merge commits exist between %s and HEAD (standard interactive rebase requires at least one non-merge commit)", baseParts[1])
+		}
 		return nil, fmt.Errorf("no commits found between %s and HEAD", baseParts[1])
 	}
 
@@ -329,6 +341,12 @@ func (s *Service) ExecuteInteractiveRebase(ctx context.Context, repoPath, baseSh
 	var todoLines []string
 	var msgQueue []string
 	for idx, e := range entries {
+		// Safety guard: never pass a merge commit to `pick` in git-rebase-todo
+		pRes := s.git.Run(ctx, repoPath, []string{"rev-list", "--parents", "-n", "1", e.Hash}, true)
+		if pRes.IsSuccess() && len(strings.Fields(pRes.StdOut)) > 2 {
+			continue
+		}
+
 		act := e.Action
 		switch act {
 		case models.RebasePick, models.RebaseReword, models.RebaseSquash, models.RebaseFixup, models.RebaseDrop:
@@ -345,6 +363,10 @@ func (s *Service) ExecuteInteractiveRebase(ctx context.Context, repoPath, baseSh
 				msgQueue = append(msgQueue, strings.TrimSpace(e.NewMessage))
 			}
 		}
+	}
+
+	if len(todoLines) == 0 {
+		return models.ActionResult{Ok: false, Message: "No non-merge commits to rebase."}
 	}
 
 	tmpDir, err := os.MkdirTemp("", "gitgraph-rebase-*")

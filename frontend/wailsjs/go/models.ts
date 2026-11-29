@@ -22,6 +22,7 @@ export namespace models {
 	    lastOpenedRepository: string;
 	    themeMode: string;
 	    defaultGraphMode: string;
+	    animationsEnabled: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new AppSettings(source);
@@ -34,6 +35,7 @@ export namespace models {
 	        this.lastOpenedRepository = source["lastOpenedRepository"];
 	        this.themeMode = source["themeMode"];
 	        this.defaultGraphMode = source["defaultGraphMode"];
+	        this.animationsEnabled = source["animationsEnabled"];
 	    }
 	}
 	export class BlameLine {

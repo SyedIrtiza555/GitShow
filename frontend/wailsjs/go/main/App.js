@@ -218,6 +218,10 @@ export function RunRepoScript(arg1, arg2) {
   return window['go']['main']['App']['RunRepoScript'](arg1, arg2);
 }
 
+export function SetAnimationsEnabled(arg1) {
+  return window['go']['main']['App']['SetAnimationsEnabled'](arg1);
+}
+
 export function SetCommitDepth(arg1) {
   return window['go']['main']['App']['SetCommitDepth'](arg1);
 }

@@ -48,6 +48,10 @@ export function CommandPaletteModal({
   const openModal = useWorkspaceUiStore((s) => s.openModal);
   const themeMode = useWorkspaceUiStore((s) => s.themeMode);
   const setThemeMode = useWorkspaceUiStore((s) => s.setThemeMode);
+  const animationsEnabled = useWorkspaceUiStore((s) => s.animationsEnabled);
+  const setAnimationsEnabled = useWorkspaceUiStore(
+    (s) => s.setAnimationsEnabled,
+  );
   const isZenMode = useWorkspaceUiStore((s) => s.isZenMode);
   const toggleZenMode = useWorkspaceUiStore((s) => s.toggleZenMode);
 
@@ -89,6 +93,26 @@ export function CommandPaletteModal({
         icon: <NetworkIcon className="h-4 w-4 text-sky-500" />,
         run: () =>
           setDisplayMode(displayMode === "swimlane" ? "compact" : "swimlane"),
+      },
+      {
+        id: "open-settings",
+        title: "Open Settings (Animations & Interactive Views)…",
+        category: "Settings",
+        icon: <SparklesIcon className="h-4 w-4 text-sky-500" />,
+        run: () => openModal({ kind: "settings" }),
+      },
+      {
+        id: "toggle-animations",
+        title: animationsEnabled
+          ? "Disable Live Graph Animations"
+          : "Enable Live Graph Animations",
+        category: "Settings",
+        icon: <SparklesIcon className="h-4 w-4 text-emerald-500" />,
+        run: () => {
+          const next = !animationsEnabled;
+          setAnimationsEnabled(next);
+          void gitClient.setAnimationsEnabled(next);
+        },
       },
       {
         id: "toggle-zen",
@@ -214,6 +238,7 @@ export function CommandPaletteModal({
     query,
     displayMode,
     themeMode,
+    animationsEnabled,
     isZenMode,
     onPickFolder,
     onSelectRepo,
@@ -222,6 +247,7 @@ export function CommandPaletteModal({
     toggleZenMode,
     resetZoom,
     setThemeMode,
+    setAnimationsEnabled,
     setActiveDock,
     openModal,
     mut.checkout,

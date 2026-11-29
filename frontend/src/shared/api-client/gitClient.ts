@@ -40,6 +40,7 @@ interface IWailsAppBindings {
   SetCommitDepth(depth: number): Promise<IAppSettings>;
   SetThemeMode(mode: string): Promise<IAppSettings>;
   SetDefaultGraphMode(mode: string): Promise<IAppSettings>;
+  SetAnimationsEnabled(enabled: boolean): Promise<IAppSettings>;
   RemoveRecentRepository(repoPath: string): Promise<IAppSettings>;
   SetWindowTitle(repoName: string): Promise<void>;
   CopyToClipboard(text: string): Promise<boolean>;
@@ -259,6 +260,7 @@ const DEFAULT_SETTINGS: IAppSettings = {
   lastOpenedRepository: "",
   themeMode: "light",
   defaultGraphMode: "swimlane",
+  animationsEnabled: true,
 };
 
 const DEMO_GUARD_RESULT: IActionResult = {
@@ -333,6 +335,13 @@ export const gitClient = {
     return (await getApp()?.SetDefaultGraphMode(mode)) ?? {
       ...DEFAULT_SETTINGS,
       defaultGraphMode: mode,
+    };
+  },
+
+  async setAnimationsEnabled(enabled: boolean): Promise<IAppSettings> {
+    return (await getApp()?.SetAnimationsEnabled(enabled)) ?? {
+      ...DEFAULT_SETTINGS,
+      animationsEnabled: enabled,
     };
   },
 

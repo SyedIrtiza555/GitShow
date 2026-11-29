@@ -16,6 +16,7 @@ import {
   PlusCircleIcon,
   RefreshCwIcon,
   SearchIcon,
+  SettingsIcon,
   ShieldAlertIcon,
   SparklesIcon,
   SunIcon,
@@ -465,6 +466,16 @@ export function BezelLessTitleBar({
             <RefreshCwIcon
               className={isRefreshing ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"}
             />
+          </button>
+
+          <button
+            aria-label="Open Settings"
+            className={styles.iconBtn}
+            onClick={() => openModal({ kind: "settings" })}
+            title="Settings (Animations & Views)"
+            type="button"
+          >
+            <SettingsIcon className="h-3.5 w-3.5" />
           </button>
 
           <button

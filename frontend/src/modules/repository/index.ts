@@ -6,6 +6,7 @@ export { BezelLessTitleBar } from "./components/BezelLessTitleBar";
 export { FloatingPillDock } from "./components/FloatingPillDock";
 export { BranchSidebarCard } from "./components/BranchSidebarCard";
 export { GitActionModals } from "./components/GitActionModals";
+export { SettingsModal } from "./components/SettingsModal";
 
 // Data Hooks & Keys
 export { repoKeys } from "./hooks/repoKeys";

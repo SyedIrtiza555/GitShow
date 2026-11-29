@@ -76,6 +76,13 @@ export function InteractiveRebaseModal({
         </div>
       ) : (
         <>
+          {plan?.containsMerge && (
+            <div className="mb-3 rounded-2xl bg-amber-500/12 border border-amber-500/20 px-3.5 py-2 text-[12px] text-amber-800 dark:text-amber-200">
+              Merge commits in this range are automatically skipped so standard
+              interactive rebase can run cleanly without{" "}
+              <code className="gg-mono">pick</code> errors.
+            </div>
+          )}
           <div className={styles.list}>
             {entries.map((entry, idx) => (
               <div key={entry.hash}>

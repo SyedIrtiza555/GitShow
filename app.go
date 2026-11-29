@@ -196,6 +196,13 @@ func (a *App) SetDefaultGraphMode(mode string) models.AppSettings {
 	return settings
 }
 
+func (a *App) SetAnimationsEnabled(enabled bool) models.AppSettings {
+	settings := a.store.Load()
+	settings.AnimationsEnabled = enabled
+	a.store.Save(settings)
+	return settings
+}
+
 func (a *App) RemoveRecentRepository(repoPath string) models.AppSettings {
 	return a.store.RemoveRecentRepository(repoPath)
 }

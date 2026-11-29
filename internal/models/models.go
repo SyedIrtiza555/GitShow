@@ -453,6 +453,7 @@ type AppSettings struct {
 	LastOpenedRepository string   `json:"lastOpenedRepository"`
 	ThemeMode            string   `json:"themeMode"`
 	DefaultGraphMode     string   `json:"defaultGraphMode"`
+	AnimationsEnabled    bool     `json:"animationsEnabled"`
 }
 
 type ScriptOutputEvent struct {

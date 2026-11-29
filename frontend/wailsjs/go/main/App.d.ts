@@ -110,6 +110,8 @@ export function RevertCommit(arg1:string,arg2:string,arg3:boolean,arg4:boolean):
 
 export function RunRepoScript(arg1:string,arg2:models.RepoScript):Promise<number>;
 
+export function SetAnimationsEnabled(arg1:boolean):Promise<models.AppSettings>;
+
 export function SetCommitDepth(arg1:number):Promise<models.AppSettings>;
 
 export function SetDefaultGraphMode(arg1:string):Promise<models.AppSettings>;

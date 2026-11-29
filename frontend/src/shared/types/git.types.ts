@@ -368,6 +368,7 @@ export interface IAppSettings {
   lastOpenedRepository: string;
   themeMode: ThemeMode;
   defaultGraphMode: GraphDisplayMode;
+  animationsEnabled: boolean;
 }
 
 export interface IStartupPayload {
@@ -390,6 +391,7 @@ export interface IScriptStatusEvent {
 
 export type ActiveModalState =
   | { kind: "none" }
+  | { kind: "settings" }
   | {
       kind: "createBranch";
       startPoint: string;

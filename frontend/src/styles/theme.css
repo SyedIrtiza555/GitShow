@@ -82,6 +82,56 @@
   }
 }
 
+@keyframes gg-edge-draw {
+  from {
+    stroke-dasharray: 640;
+    stroke-dashoffset: 640;
+    opacity: 0.25;
+  }
+  to {
+    stroke-dasharray: 640;
+    stroke-dashoffset: 0;
+    opacity: 0.92;
+  }
+}
+
+@keyframes gg-node-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.32);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.14);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes gg-node-ripple {
+  0% {
+    opacity: 0.55;
+    transform: scale(0.8);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.15);
+  }
+}
+
+@keyframes gg-ghost-retract {
+  0% {
+    opacity: 0.85;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.45) translateY(-10px);
+  }
+}
+
 @layer base {
   html,
   body,
@@ -184,6 +234,32 @@
   animation: gg-shimmer 1.6s infinite linear;
 }
 
+.gg-animated-node {
+  transition: transform 420ms var(--gg-ease-out), opacity 260ms ease-out;
+}
+
+.gg-node-enter {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: gg-node-pop 440ms var(--gg-ease-out) both;
+}
+
+.gg-node-ripple {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: gg-node-ripple 720ms var(--gg-ease-out) forwards;
+}
+
+.gg-edge-enter {
+  animation: gg-edge-draw 520ms var(--gg-ease-out) both;
+}
+
+.gg-ghost-node {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: gg-ghost-retract 500ms var(--gg-ease-out) forwards;
+}
+
 .gg-mono {
   font-family: "Geist Variable", "Cascadia Mono", "SF Mono", Consolas, monospace;
 }
@@ -197,7 +273,12 @@
   .gg-peek-panel,
   .gg-node-hover-card,
   .gg-satellite-btn,
-  .gg-skeleton {
+  .gg-skeleton,
+  .gg-node-enter,
+  .gg-node-ripple,
+  .gg-edge-enter,
+  .gg-ghost-node,
+  .gg-animated-node {
     animation: none !important;
     transition-duration: 0.01ms !important;
   }

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -29,6 +29,8 @@ import {
   NODE_RADIUS,
   TAG_GUTTER_WIDTH,
   TIME_AXIS_WIDTH,
+  type IPositionedSwimlaneEdge,
+  type IPositionedSwimlaneNode,
 } from "../../../utils/swimlaneGeometry";
 import { CommitNodeHoverCard } from "./CommitNodeHoverCard";
 import { swimlaneCanvasStyles as styles } from "./swimlane-svg-canvas.styles";
@@ -84,9 +86,22 @@ export function SwimlaneSvgCanvas({
   const setContextCommitHash = useGraphUiStore((s) => s.setContextCommitHash);
 
   const selectedCommitHash = useWorkspaceUiStore((s) => s.selectedCommitHash);
+  const animationsEnabled = useWorkspaceUiStore((s) => s.animationsEnabled);
   const openCenterPeek = useWorkspaceUiStore((s) => s.openCenterPeek);
   const openModal = useWorkspaceUiStore((s) => s.openModal);
   const pushToast = useWorkspaceUiStore((s) => s.pushToast);
+
+  const [enteringHashes, setEnteringHashes] = useState<Set<string>>(new Set());
+  const [enteringEdgeIds, setEnteringEdgeIds] = useState<Set<string>>(
+    new Set(),
+  );
+  const [ghostNodes, setGhostNodes] = useState<IPositionedSwimlaneNode[]>([]);
+  const [ghostEdges, setGhostEdges] = useState<IPositionedSwimlaneEdge[]>([]);
+
+  const prevRepoRef = useRef<string>(snapshot.repoPath);
+  const prevNodesRef = useRef<IPositionedSwimlaneNode[]>([]);
+  const prevEdgesRef = useRef<IPositionedSwimlaneEdge[]>([]);
+  const animTimerRef = useRef<number | null>(null);
 
   const hideHoverTimerRef = useRef<number | null>(null);
   const panDragRef = useRef<{
@@ -132,6 +147,76 @@ export function SwimlaneSvgCanvas({
   useEffect(() => {
     onLayoutWidthChange?.(layout.totalWidth);
   }, [layout.totalWidth, onLayoutWidthChange]);
+
+  // Live Git & Undo Choreography: detect added/removed nodes & edges on the same repo
+  useEffect(() => {
+    const repoChanged = prevRepoRef.current !== snapshot.repoPath;
+    if (repoChanged || !animationsEnabled) {
+      prevRepoRef.current = snapshot.repoPath;
+      prevNodesRef.current = layout.nodes;
+      prevEdgesRef.current = layout.edges;
+      setEnteringHashes(new Set());
+      setEnteringEdgeIds(new Set());
+      setGhostNodes([]);
+      setGhostEdges([]);
+      return;
+    }
+
+    const prevNodes = prevNodesRef.current;
+    const prevEdges = prevEdgesRef.current;
+
+    if (prevNodes.length > 0) {
+      const prevHashSet = new Set(prevNodes.map((n) => n.commit.hash));
+      const nextHashSet = new Set(layout.nodes.map((n) => n.commit.hash));
+      const prevEdgeSet = new Set(prevEdges.map((e) => e.id));
+
+      const addedNodes = layout.nodes
+        .filter((n) => !prevHashSet.has(n.commit.hash))
+        .map((n) => n.commit.hash);
+      const addedEdges = layout.edges
+        .filter((e) => !prevEdgeSet.has(e.id))
+        .map((e) => e.id);
+      const removedNodes = prevNodes.filter(
+        (n) => !nextHashSet.has(n.commit.hash),
+      );
+      const removedEdges = prevEdges.filter(
+        (e) =>
+          !nextHashSet.has(e.childHash) || !nextHashSet.has(e.parentHash),
+      );
+
+      if (
+        addedNodes.length > 0 ||
+        addedEdges.length > 0 ||
+        removedNodes.length > 0
+      ) {
+        if (animTimerRef.current !== null) {
+          window.clearTimeout(animTimerRef.current);
+        }
+        setEnteringHashes(new Set(addedNodes));
+        setEnteringEdgeIds(new Set(addedEdges));
+        setGhostNodes(removedNodes);
+        setGhostEdges(removedEdges);
+
+        animTimerRef.current = window.setTimeout(() => {
+          setEnteringHashes(new Set());
+          setEnteringEdgeIds(new Set());
+          setGhostNodes([]);
+          setGhostEdges([]);
+        }, 720);
+      }
+    }
+
+    prevNodesRef.current = layout.nodes;
+    prevEdgesRef.current = layout.edges;
+  }, [snapshot.repoPath, layout.nodes, layout.edges, animationsEnabled]);
+
+  useEffect(() => {
+    return () => {
+      if (animTimerRef.current !== null) {
+        window.clearTimeout(animTimerRef.current);
+      }
+    };
+  }, []);
 
   // Pad bottom/right canvas slightly when a bottom/right commit is hovered so its radial card never clips
   const canvasBaseWidth = Math.max(layout.totalWidth + 80, 720);
@@ -379,9 +464,11 @@ export function SwimlaneSvgCanvas({
             hoveredHash === edge.childHash ||
             hoveredHash === edge.parentHash ||
             selectedCommitHash === edge.childHash;
+          const isEntering = animationsEnabled && enteringEdgeIds.has(edge.id);
 
           return (
             <path
+              className={isEntering ? "gg-edge-enter" : undefined}
               d={edge.pathD}
               fill="none"
               key={edge.id}
@@ -401,10 +488,48 @@ export function SwimlaneSvgCanvas({
           );
         })}
 
+        {/* 3b. Retracting Ghost Edges on Undo / Reset / Rebase */}
+        {animationsEnabled &&
+          ghostEdges.map((edge) => (
+            <path
+              className="gg-ghost-node pointer-events-none"
+              d={edge.pathD}
+              fill="none"
+              key={`ghost-${edge.id}`}
+              stroke={edge.colorHex}
+              strokeDasharray="4 4"
+              strokeLinecap="round"
+              strokeWidth={2}
+            />
+          ))}
+
+        {/* 3c. Retracting Ghost Nodes on Undo / Reset / Rebase */}
+        {animationsEnabled &&
+          ghostNodes.map((gNode) => (
+            <g
+              className="gg-ghost-node pointer-events-none"
+              key={`ghost-node-${gNode.commit.hash}`}
+              transform={`translate(${gNode.x}, ${gNode.y})`}
+            >
+              <circle
+                cx={0}
+                cy={0}
+                fill={gNode.colorHex}
+                opacity={0.75}
+                r={NODE_RADIUS}
+                stroke="#FFFFFF"
+                strokeDasharray="3 2"
+                strokeWidth={2}
+              />
+            </g>
+          ))}
+
         {/* 4. Callout Speech Bubbles, Right-Side Tag Cards & Colored Commit Nodes */}
         {layout.nodes.map((node) => {
           const isSelected = selectedCommitHash === node.commit.hash;
           const isHovered = hoveredHash === node.commit.hash;
+          const isEntering =
+            animationsEnabled && enteringHashes.has(node.commit.hash);
           const showFullCard =
             calloutDensity === "all" ||
             (calloutDensity === "smart" && node.isMilestone);
@@ -413,32 +538,33 @@ export function SwimlaneSvgCanvas({
 
           const cardW = 164;
           const cardH = 52;
-          const cardX =
+          const relCardX =
             node.calloutSide === "right"
-              ? node.x + 18
-              : Math.max(44, node.x - 18 - cardW);
-          const cardY = node.y - cardH * 0.5;
+              ? 18
+              : Math.max(44 - node.x, -18 - cardW);
+          const relCardY = -cardH * 0.5;
 
-          const pointerStartX =
-            node.calloutSide === "right" ? node.x + 11 : node.x - 11;
-          const pointerEndX =
-            node.calloutSide === "right" ? cardX + 2 : cardX + cardW - 2;
+          const relPointerStartX = node.calloutSide === "right" ? 11 : -11;
+          const relPointerEndX =
+            node.calloutSide === "right" ? relCardX + 2 : relCardX + cardW - 2;
 
           return (
             <g
+              className={animationsEnabled ? "gg-animated-node" : undefined}
               key={node.commit.hash}
               onMouseEnter={() => enterNodeHover(node.commit.hash)}
               onMouseLeave={scheduleLeaveHover}
+              transform={`translate(${node.x}, ${node.y})`}
             >
               {showFullCard && !isHovered && (
                 <line
                   opacity={0.42}
                   stroke={node.colorHex}
                   strokeWidth={1.5}
-                  x1={pointerStartX}
-                  x2={pointerEndX}
-                  y1={node.y}
-                  y2={node.y}
+                  x1={relPointerStartX}
+                  x2={relPointerEndX}
+                  y1={0}
+                  y2={0}
                 />
               )}
 
@@ -447,8 +573,8 @@ export function SwimlaneSvgCanvas({
                 <foreignObject
                   height={cardH + 8}
                   width={cardW}
-                  x={cardX}
-                  y={cardY - 4}
+                  x={relCardX}
+                  y={relCardY - 4}
                 >
                   <div
                     className={cn(
@@ -502,10 +628,10 @@ export function SwimlaneSvgCanvas({
                   width={150}
                   x={
                     node.calloutSide === "right"
-                      ? node.x + 15
-                      : Math.max(44, node.x - 165)
+                      ? 15
+                      : Math.max(44 - node.x, -165)
                   }
-                  y={node.y - 13}
+                  y={-13}
                 >
                   <div
                     className={cn(
@@ -537,16 +663,11 @@ export function SwimlaneSvgCanvas({
               {node.tags.length > 0 && (
                 <>
                   <path
-                    d={`M ${node.x + 12} ${node.y} L ${node.x + 26} ${node.y - 5} L ${node.x + 26} ${node.y + 5} Z`}
+                    d="M 12 0 L 26 -5 L 26 5 Z"
                     fill="#94A3B8"
                     opacity={0.55}
                   />
-                  <foreignObject
-                    height={44}
-                    width={106}
-                    x={node.x + 26}
-                    y={node.y - 22}
-                  >
+                  <foreignObject height={44} width={106} x={26} y={-22}>
                     <div className={styles.tagCalloutWrap}>
                       <button
                         className={styles.tagCard}
@@ -572,8 +693,8 @@ export function SwimlaneSvgCanvas({
               {/* Invisible larger hit target around commit node for effortless hover & click */}
               <circle
                 className="cursor-pointer"
-                cx={node.x}
-                cy={node.y}
+                cx={0}
+                cy={0}
                 fill="transparent"
                 onClick={() => openCenterPeek(node.commit.hash, "diff")}
                 onContextMenu={(e) => {
@@ -583,12 +704,25 @@ export function SwimlaneSvgCanvas({
                 r={17}
               />
 
+              {/* Live Ripple Halo on newly committed / merged / cherry-picked node */}
+              {isEntering && (
+                <circle
+                  className="gg-node-ripple pointer-events-none"
+                  cx={0}
+                  cy={0}
+                  fill="none"
+                  r={NODE_RADIUS + 3}
+                  stroke={node.colorHex}
+                  strokeWidth={2.5}
+                />
+              )}
+
               {/* Outer Halo */}
               {(isSelected || isHovered || node.commit.isHeadCommit) && (
                 <circle
                   className="pointer-events-none"
-                  cx={node.x}
-                  cy={node.y}
+                  cx={0}
+                  cy={0}
                   fill={node.colorHex}
                   fillOpacity={isHovered ? 0.32 : isSelected ? 0.26 : 0.16}
                   r={isHovered ? 16.5 : isSelected ? 15 : 13}
@@ -597,9 +731,12 @@ export function SwimlaneSvgCanvas({
 
               {/* Colored Circular Commit Node */}
               <circle
-                className="cursor-pointer"
-                cx={node.x}
-                cy={node.y}
+                className={cn(
+                  "cursor-pointer",
+                  isEntering && "gg-node-enter",
+                )}
+                cx={0}
+                cy={0}
                 fill={node.colorHex}
                 onClick={() => openCenterPeek(node.commit.hash, "diff")}
                 onContextMenu={(e) => {
@@ -615,8 +752,8 @@ export function SwimlaneSvgCanvas({
               {node.commit.isHeadCommit && (
                 <circle
                   className="pointer-events-none"
-                  cx={node.x}
-                  cy={node.y}
+                  cx={0}
+                  cy={0}
                   fill="#FFFFFF"
                   r={3}
                 />

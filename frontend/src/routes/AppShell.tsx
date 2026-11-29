@@ -8,6 +8,7 @@ import {
   BranchSidebarCard,
   FloatingPillDock,
   GitActionModals,
+  SettingsModal,
   WelcomeScreen,
   useAppSettings,
   useGitRepoMutations,
@@ -82,6 +83,9 @@ export function AppShell() {
   const setCandidatePath = useWorkspaceUiStore((s) => s.setCandidatePath);
   const setCommitDepth = useWorkspaceUiStore((s) => s.setCommitDepth);
   const setThemeMode = useWorkspaceUiStore((s) => s.setThemeMode);
+  const setAnimationsEnabled = useWorkspaceUiStore(
+    (s) => s.setAnimationsEnabled,
+  );
   const setActiveDock = useWorkspaceUiStore((s) => s.setActiveDock);
 
   const setDisplayMode = useGraphUiStore((s) => s.setDisplayMode);
@@ -100,6 +104,7 @@ export function AppShell() {
     setCandidatePath(cand);
     setCommitDepth(settings.commitDepthLimit || 50);
     setThemeMode(settings.themeMode || "light");
+    setAnimationsEnabled(settings.animationsEnabled ?? true);
     setDisplayMode(settings.defaultGraphMode || "swimlane");
     if (initialRepoPath && !activeRepoPath) {
       setActiveRepoPath(initialRepoPath);
@@ -111,6 +116,7 @@ export function AppShell() {
     setCandidatePath,
     setCommitDepth,
     setThemeMode,
+    setAnimationsEnabled,
     setDisplayMode,
   ]);
 
@@ -241,6 +247,7 @@ export function AppShell() {
       )}
 
       <GitActionModals onOpenRepo={handleSelectRepo} snapshot={snapshot} />
+      <SettingsModal />
       <InteractiveRebaseModal
         onCompleted={() => void mut.invalidateRepo()}
         repoPath={activeRepoPath}
