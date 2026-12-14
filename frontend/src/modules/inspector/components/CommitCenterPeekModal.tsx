@@ -1,23 +1,24 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useId, useMemo, useState } from "react";
 import {
   ArrowDownIcon,
   ArrowUpIcon,
   CheckIcon,
-  ChevronDownIcon,
-  ChevronRightIcon,
   ChevronsDownUpIcon,
   ChevronsUpDownIcon,
   CopyIcon,
+  CornerUpLeftIcon,
   ExternalLinkIcon,
-  FileSearchIcon,
   GitBranchPlusIcon,
-  HistoryIcon,
   SearchIcon,
   TagIcon,
   XIcon,
 } from "lucide-react";
 import { gitClient } from "@/shared/api-client/gitClient";
-import { PillButton } from "@/shared/components/GlassPrimitives";
+import {
+  GlassModal,
+  IconButton,
+  PillButton,
+} from "@/shared/components/GlassPrimitives";
 import { cn } from "@/shared/utils/cn";
 import {
   extractAuthorInitials,
@@ -31,53 +32,18 @@ import {
   useCommitDiffQuery,
   useFileBlameQuery,
 } from "../hooks/useInspectorQueries";
-import {
-  parseUnifiedFilePatches,
-  type UnifiedFileStatus,
-} from "../utils/unifiedDiffParser";
-import { GlassModal } from "@/shared/components/GlassPrimitives";
+import { parseUnifiedFilePatches } from "../utils/unifiedDiffParser";
+import { CommitDiffFileCard } from "./CommitDiffFileCard";
 import { centerPeekStyles as styles } from "./commit-center-peek.styles";
 
 export interface ICommitCenterPeekModalProps {
   snapshot: IRepoSnapshot;
 }
 
-function statusPillClasses(status: UnifiedFileStatus): {
-  label: string;
-  cls: string;
-} {
-  switch (status) {
-    case "added":
-      return {
-        label: "A",
-        cls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
-      };
-    case "deleted":
-      return {
-        label: "D",
-        cls: "bg-red-500/15 text-red-600 dark:text-red-300",
-      };
-    case "renamed":
-      return {
-        label: "R",
-        cls: "bg-amber-500/16 text-amber-700 dark:text-amber-300",
-      };
-    case "binary":
-      return {
-        label: "BIN",
-        cls: "bg-violet-500/15 text-violet-700 dark:text-violet-300",
-      };
-    default:
-      return {
-        label: "M",
-        cls: "bg-sky-500/15 text-sky-700 dark:text-sky-300",
-      };
-  }
-}
-
 export function CommitCenterPeekModal({
   snapshot,
 }: ICommitCenterPeekModalProps) {
+  const headingId = useId();
   const isOpen = useWorkspaceUiStore((s) => s.isCenterPeekOpen);
   const selectedCommitHash = useWorkspaceUiStore((s) => s.selectedCommitHash);
   const openCenterPeek = useWorkspaceUiStore((s) => s.openCenterPeek);
@@ -129,7 +95,6 @@ export function CommitCenterPeekModal({
     [diffQuery.data, detailsQuery.data?.files],
   );
 
-  // Initialize default auto-collapse states whenever the inspected commit changes
   useEffect(() => {
     const initial: Record<string, boolean> = {};
     for (const fp of filePatches) {
@@ -140,7 +105,6 @@ export function CommitCenterPeekModal({
     setCollapsedMap(initial);
   }, [activeCommit?.hash, filePatches]);
 
-  // Persistent J / K keyboard navigation while Center-Peek is open
   useEffect(() => {
     if (!isOpen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -168,9 +132,7 @@ export function CommitCenterPeekModal({
 
   const roleMeta = SWIMLANE_ROLE_META[activeCommit.swimlaneRole];
   const fullMsg = detailsQuery.data?.fullMessage ?? activeCommit.subject;
-  const extraBody = fullMsg
-    .replace(activeCommit.subject, "")
-    .trim();
+  const extraBody = fullMsg.replace(activeCommit.subject, "").trim();
 
   const visibleFiles = fileFilter.trim()
     ? filePatches.filter((f) =>
@@ -201,7 +163,8 @@ export function CommitCenterPeekModal({
       }}
     >
       <div
-        aria-label="Commit Center-Peek Inspector"
+        aria-labelledby={headingId}
+        aria-modal="true"
         className={styles.panel}
         role="dialog"
       >
@@ -227,41 +190,41 @@ export function CommitCenterPeekModal({
               </span>
             ))}
 
-            {/* Persistent Prev / Next Commit Stepper */}
             <div className={styles.navStepper}>
-              <button
-                className={styles.stepBtn}
+              <IconButton
                 disabled={!prevCommit}
+                label="Newer Commit"
                 onClick={() => prevCommit && openCenterPeek(prevCommit.hash)}
-                title="Newer commit (K)"
-                type="button"
+                shortcut="K"
+                size="xs"
               >
-                <ArrowUpIcon className="h-3 w-3" />
-                <span>Newer</span>
-              </button>
-              <button
-                className={styles.stepBtn}
+                <ArrowUpIcon className="h-3.5 w-3.5" />
+              </IconButton>
+              <IconButton
                 disabled={!nextCommit}
+                label="Older Commit"
                 onClick={() => nextCommit && openCenterPeek(nextCommit.hash)}
-                title="Older commit (J)"
-                type="button"
+                shortcut="J"
+                size="xs"
               >
-                <ArrowDownIcon className="h-3 w-3" />
-                <span>Older</span>
-              </button>
+                <ArrowDownIcon className="h-3.5 w-3.5" />
+              </IconButton>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 shrink-0">
             {!activeCommit.isStash && (
               <>
-                <PillButton
+                <IconButton
+                  label="Checkout Snapshot"
                   onClick={() => mut.checkout.mutate(activeCommit.hash)}
-                  size="xs"
+                  size="sm"
+                  tone="subtle"
                 >
-                  Checkout
-                </PillButton>
-                <PillButton
+                  <CornerUpLeftIcon className="h-3.5 w-3.5" />
+                </IconButton>
+                <IconButton
+                  label="Branch from Snapshot"
                   onClick={() =>
                     openModal({
                       kind: "createBranch",
@@ -270,12 +233,13 @@ export function CommitCenterPeekModal({
                       suggestedPrefix: "feature/",
                     })
                   }
-                  size="xs"
+                  size="sm"
+                  tone="subtle"
                 >
-                  <GitBranchPlusIcon className="h-3 w-3" />
-                  <span className="hidden sm:inline">Branch</span>
-                </PillButton>
-                <PillButton
+                  <GitBranchPlusIcon className="h-3.5 w-3.5" />
+                </IconButton>
+                <IconButton
+                  label="Create Tag Here"
                   onClick={() =>
                     openModal({
                       kind: "createTag",
@@ -284,11 +248,11 @@ export function CommitCenterPeekModal({
                       hasRemote: snapshot.remotes.length > 0,
                     })
                   }
-                  size="xs"
+                  size="sm"
+                  tone="subtle"
                 >
-                  <TagIcon className="h-3 w-3" />
-                  <span className="hidden sm:inline">Tag</span>
-                </PillButton>
+                  <TagIcon className="h-3.5 w-3.5" />
+                </IconButton>
               </>
             )}
 
@@ -311,39 +275,41 @@ export function CommitCenterPeekModal({
             </PillButton>
 
             {snapshot.remoteWeb.hasWebUrl && !activeCommit.isStash && (
-              <PillButton
+              <IconButton
+                label={`Open on ${snapshot.remoteWeb.providerName}`}
                 onClick={() =>
                   void gitClient.openCommitOnRemote(
                     snapshot.remoteWeb,
                     activeCommit.hash,
                   )
                 }
-                size="xs"
-                title={`Open on ${snapshot.remoteWeb.providerName}`}
+                size="sm"
+                tone="subtle"
               >
-                <ExternalLinkIcon className="h-3 w-3" />
-              </PillButton>
+                <ExternalLinkIcon className="h-3.5 w-3.5" />
+              </IconButton>
             )}
 
-            <button
-              aria-label="Close Center-Peek (Esc)"
-              className="h-8 w-8 rounded-full flex items-center justify-center text-[var(--gg-ink-muted)] hover:text-[var(--gg-ink)] hover:bg-[var(--gg-tile)] transition-colors cursor-pointer"
+            <IconButton
+              label="Close Inspector"
               onClick={closeCenterPeek}
-              title="Close (Esc)"
-              type="button"
+              shortcut="Esc"
+              size="sm"
             >
               <XIcon className="h-4 w-4" />
-            </button>
+            </IconButton>
           </div>
         </div>
 
         {/* 2. Commit Headline, Author & Extended Body */}
         <div className={styles.metaSection}>
-          <h2 className={styles.subjectTitle}>{activeCommit.subject}</h2>
+          <h2 className={styles.subjectTitle} id={headingId}>
+            {activeCommit.subject}
+          </h2>
 
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className={styles.avatar}>
+              <div className="h-7 w-7 rounded-full bg-sky-500/14 border border-sky-500/25 text-sky-700 dark:text-sky-300 text-[11px] font-semibold flex items-center justify-center shrink-0">
                 {extractAuthorInitials(activeCommit.authorName)}
               </div>
               <div className="text-[12.5px] text-[var(--gg-ink-secondary)] truncate">
@@ -361,12 +327,12 @@ export function CommitCenterPeekModal({
         {/* 3. Global Diffstat Macro Summary Bar */}
         <div className={styles.macroStatBar}>
           <div className="flex items-center gap-3">
-            <span className="text-[12px] font-semibold text-[var(--gg-ink)]">
+            <span className="text-[12px] font-semibold text-[var(--gg-ink)] tabular-nums">
               {filePatches.length} {filePatches.length === 1 ? "file" : "files"}{" "}
               changed
             </span>
 
-            <div className="flex items-center gap-1.5 text-[12px] font-semibold">
+            <div className="flex items-center gap-1.5 text-[12px] font-semibold tabular-nums">
               <span className="text-emerald-600 dark:text-emerald-400">
                 +{totalAdds}
               </span>
@@ -398,6 +364,7 @@ export function CommitCenterPeekModal({
             <div className={styles.filterBox}>
               <SearchIcon className="h-3 w-3 text-[var(--gg-ink-muted)] shrink-0" />
               <input
+                aria-label="Filter changed files in commit"
                 className={styles.filterInput}
                 onChange={(e) => setFileFilter(e.target.value)}
                 placeholder="Filter files in commit…"
@@ -405,6 +372,7 @@ export function CommitCenterPeekModal({
               />
               {fileFilter && (
                 <button
+                  aria-label="Clear file filter"
                   className="text-[var(--gg-ink-muted)] hover:text-[var(--gg-ink)] cursor-pointer"
                   onClick={() => setFileFilter("")}
                   type="button"
@@ -414,29 +382,29 @@ export function CommitCenterPeekModal({
               )}
             </div>
 
-            <PillButton
+            <IconButton
+              label="Expand All File Diffs"
               onClick={() => toggleAllFiles(false)}
-              size="xs"
-              title="Expand all file diffs"
+              size="sm"
+              tone="subtle"
             >
-              <ChevronsUpDownIcon className="h-3 w-3" />
-              <span className="hidden md:inline">Expand</span>
-            </PillButton>
-            <PillButton
+              <ChevronsUpDownIcon className="h-3.5 w-3.5" />
+            </IconButton>
+            <IconButton
+              label="Collapse All File Diffs"
               onClick={() => toggleAllFiles(true)}
-              size="xs"
-              title="Collapse all file diffs"
+              size="sm"
+              tone="subtle"
             >
-              <ChevronsDownUpIcon className="h-3 w-3" />
-              <span className="hidden md:inline">Collapse</span>
-            </PillButton>
+              <ChevronsDownUpIcon className="h-3.5 w-3.5" />
+            </IconButton>
           </div>
         </div>
 
         {/* 4. Smart Per-File Collapsible Unified Diff Stream */}
         <div className={styles.scrollViewport}>
           {isLoadingDiff ? (
-            <div className="space-y-3" role="status">
+            <div aria-busy="true" className="space-y-3" role="status">
               {[1, 2, 3].map((n) => (
                 <div className={styles.fileCard} key={n}>
                   <div className="px-4 py-3 flex items-center justify-between gap-3">
@@ -452,7 +420,10 @@ export function CommitCenterPeekModal({
               ))}
             </div>
           ) : visibleFiles.length === 0 ? (
-            <div className="py-12 text-center text-[13px] text-[var(--gg-ink-muted)]">
+            <div
+              className="py-12 text-center text-[13px] text-[var(--gg-ink-muted)]"
+              role="status"
+            >
               {fileFilter
                 ? "No changed files in this commit match your filter."
                 : "No file diff hunks recorded for this commit."}
@@ -460,164 +431,30 @@ export function CommitCenterPeekModal({
           ) : (
             visibleFiles.map((file) => {
               const isCollapsed = Boolean(collapsedMap[file.filePath]);
-              const badge = statusPillClasses(file.status);
-
               return (
-                <div className={styles.fileCard} key={file.filePath}>
-                  {/* Per-File Collapsible Header */}
-                  <div
-                    className={styles.fileCardHeader}
-                    onClick={() =>
-                      setCollapsedMap((prev) => ({
-                        ...prev,
-                        [file.filePath]: !isCollapsed,
-                      }))
-                    }
-                    role="button"
-                    tabIndex={0}
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      {isCollapsed ? (
-                        <ChevronRightIcon className="h-4 w-4 text-[var(--gg-ink-muted)] shrink-0" />
-                      ) : (
-                        <ChevronDownIcon className="h-4 w-4 text-[var(--gg-ink-muted)] shrink-0" />
-                      )}
-                      <span className={cn(styles.statusBadgeBase, badge.cls)}>
-                        {badge.label}
-                      </span>
-                      <span className="text-[12.5px] font-semibold gg-mono text-[var(--gg-ink)] truncate">
-                        {file.status === "renamed"
-                          ? `${file.oldPath} → ${file.filePath}`
-                          : file.filePath}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span className="text-[11.5px] font-semibold text-emerald-600 dark:text-emerald-400">
-                        +{file.additions}
-                      </span>
-                      <span className="text-[11.5px] font-semibold text-red-500 dark:text-red-400">
-                        -{file.deletions}
-                      </span>
-
-                      {!activeCommit.isStash && (
-                        <>
-                          <button
-                            className="p-1 rounded-full hover:bg-black/8 dark:hover:bg-white/10 text-[var(--gg-ink-secondary)] cursor-pointer"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setFileHistoryPath(file.filePath);
-                            }}
-                            title="Filter swimlanes by this file's history"
-                            type="button"
-                          >
-                            <HistoryIcon className="h-3.5 w-3.5" />
-                          </button>
-                          {!file.isBinary && (
-                            <button
-                              className="p-1 rounded-full hover:bg-black/8 dark:hover:bg-white/10 text-[var(--gg-ink-secondary)] cursor-pointer"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                openModal({
-                                  kind: "blame",
-                                  filePath: file.filePath,
-                                  rev: activeCommit.hash,
-                                });
-                              }}
-                              title="Inspect git blame for this file"
-                              type="button"
-                            >
-                              <FileSearchIcon className="h-3.5 w-3.5" />
-                            </button>
-                          )}
-                        </>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Unified Diff Body or Progressive Disclosure Banner */}
-                  {isCollapsed ? (
-                    file.collapseReason ? (
-                      <div className={styles.collapsedNotice}>
-                        <span>{file.collapseReason}</span>
-                        <PillButton
-                          onClick={() =>
-                            setCollapsedMap((prev) => ({
-                              ...prev,
-                              [file.filePath]: false,
-                            }))
-                          }
-                          size="xs"
-                        >
-                          Show Diff
-                        </PillButton>
-                      </div>
-                    ) : null
-                  ) : file.isBinary ? (
-                    <div className={styles.collapsedNotice}>
-                      <span>Binary file modified — text diff not shown.</span>
-                    </div>
-                  ) : (
-                    <div>
-                      {file.hunks.map((hunk, hIdx) => (
-                        <div key={hIdx}>
-                          <div className={styles.hunkHeader}>
-                            <span>{hunk.header}</span>
-                            {hunk.scopeHint && (
-                              <span className="text-[var(--gg-ink-muted)] truncate">
-                                {hunk.scopeHint}
-                              </span>
-                            )}
-                          </div>
-
-                          <div className={styles.diffTable}>
-                            {hunk.lines.map((ln, lIdx) => (
-                              <div
-                                className={cn(
-                                  styles.lineRowBase,
-                                  ln.kind === "addition"
-                                    ? styles.lineAdd
-                                    : ln.kind === "deletion"
-                                      ? styles.lineDel
-                                      : styles.lineCtx,
-                                )}
-                                key={lIdx}
-                              >
-                                <span className={styles.lineNoGutter}>
-                                  {ln.oldLineNo ?? ""}
-                                </span>
-                                <span className={styles.lineNoGutter}>
-                                  {ln.newLineNo ?? ""}
-                                </span>
-                                <span className="w-4 shrink-0 font-bold select-none opacity-75">
-                                  {ln.prefix}
-                                </span>
-                                <span>
-                                  {ln.segments
-                                    ? ln.segments.map((seg, sIdx) => (
-                                        <span
-                                          className={
-                                            seg.changed
-                                              ? ln.kind === "addition"
-                                                ? styles.wordChangedAdd
-                                                : styles.wordChangedDel
-                                              : undefined
-                                          }
-                                          key={sIdx}
-                                        >
-                                          {seg.text}
-                                        </span>
-                                      ))
-                                    : ln.content}
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                <CommitDiffFileCard
+                  commitHash={activeCommit.hash}
+                  file={file}
+                  isCollapsed={isCollapsed}
+                  isStash={Boolean(activeCommit.isStash)}
+                  key={file.filePath}
+                  onExpand={() =>
+                    setCollapsedMap((prev) => ({
+                      ...prev,
+                      [file.filePath]: false,
+                    }))
+                  }
+                  onFilterFileHistory={setFileHistoryPath}
+                  onOpenBlame={(filePath, rev) =>
+                    openModal({ kind: "blame", filePath, rev })
+                  }
+                  onToggleCollapse={() =>
+                    setCollapsedMap((prev) => ({
+                      ...prev,
+                      [file.filePath]: !isCollapsed,
+                    }))
+                  }
+                />
               );
             })
           )}
@@ -648,13 +485,16 @@ export function BlameModal({ repoPath }: { repoPath: string }) {
     >
       <div className="max-h-96 overflow-auto rounded-2xl bg-[var(--gg-tile)] border border-[var(--gg-hairline)] p-2 gg-mono text-[11.5px] space-y-0.5 gg-selectable">
         {blameQuery.isLoading ? (
-          <div className="space-y-2 p-3">
+          <div aria-busy="true" className="space-y-2 p-3" role="status">
             {[1, 2, 3, 4, 5].map((i) => (
               <div className="h-4 w-full rounded-md gg-skeleton" key={i} />
             ))}
           </div>
         ) : (blameQuery.data ?? []).length === 0 ? (
-          <div className="py-8 text-center text-[var(--gg-ink-muted)]">
+          <div
+            className="py-8 text-center text-[var(--gg-ink-muted)]"
+            role="status"
+          >
             No blame lines available in current mode.
           </div>
         ) : (
@@ -676,7 +516,7 @@ export function BlameModal({ repoPath }: { repoPath: string }) {
               <span className="w-24 shrink-0 truncate text-[var(--gg-ink-muted)]">
                 {line.author}
               </span>
-              <span className="w-8 shrink-0 text-right text-[var(--gg-ink-muted)]">
+              <span className="w-8 shrink-0 text-right text-[var(--gg-ink-muted)] tabular-nums">
                 {line.lineNo}
               </span>
               <span className="whitespace-pre text-[var(--gg-ink)]">

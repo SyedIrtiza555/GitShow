@@ -2,19 +2,24 @@ import React, { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   CheckIcon,
+  GitCommitHorizontalIcon,
   MinusIcon,
   PlusIcon,
-  SparklesIcon,
+  RotateCcwIcon,
   Trash2Icon,
 } from "lucide-react";
 import { gitClient } from "@/shared/api-client/gitClient";
-import { PillButton } from "@/shared/components/GlassPrimitives";
+import { IconButton, RadixTooltip } from "@/shared/components/GlassPrimitives";
 import { cn } from "@/shared/utils/cn";
 import { useWorkspaceUiStore } from "@/shared/store/workspace.store";
 import type { IRepoSnapshot } from "@/shared/types/git.types";
 import { useGitRepoMutations } from "@/modules/repository";
+import { formatRawHunkHeader } from "@/modules/inspector";
 import { stagingKeys } from "../../hooks/stagingKeys";
-import { useWorkingFileDiffQuery } from "../../hooks/useStagingQueries";
+import {
+  prefetchWorkingFileDiffs,
+  useWorkingFileDiffQuery,
+} from "../../hooks/useStagingQueries";
 import { useStagingUiStore } from "../../stores/staging.store";
 import { changesWorkspaceStyles as styles } from "./changes-workspace.styles";
 
@@ -42,11 +47,48 @@ export function ChangesWorkspacePage({ snapshot }: IChangesWorkspacePageProps) {
   const unstagedFiles = snapshot.workspace.files.filter((f) => f.hasUnstaged);
 
   useEffect(() => {
-    if (!selectedFilePath && snapshot.workspace.files.length > 0) {
-      const first = snapshot.workspace.files[0];
-      selectFile(first.rawPath, first.hasUnstaged ? "unstaged" : "staged");
+    prefetchWorkingFileDiffs(qc, snapshot.repoPath, snapshot.workspace.files);
+  }, [qc, snapshot.repoPath, snapshot.workspace.files]);
+
+  useEffect(() => {
+    const allFiles = snapshot.workspace.files;
+    if (allFiles.length === 0) {
+      if (selectedFilePath !== null) {
+        selectFile(null);
+      }
+      return;
     }
-  }, [selectedFilePath, snapshot.workspace.files, selectFile]);
+
+    const current = selectedFilePath
+      ? allFiles.find((f) => f.rawPath === selectedFilePath)
+      : undefined;
+
+    if (!current) {
+      const nextUnstaged = allFiles.find((f) => f.hasUnstaged);
+      const fallback = nextUnstaged ?? allFiles[0];
+      selectFile(
+        fallback.rawPath,
+        fallback.hasUnstaged ? "unstaged" : "staged",
+      );
+      return;
+    }
+
+    if (diffScope === "unstaged" && !current.hasUnstaged) {
+      const nextUnstaged = allFiles.find((f) => f.hasUnstaged);
+      if (nextUnstaged) {
+        selectFile(nextUnstaged.rawPath, "unstaged");
+      } else if (current.hasStaged) {
+        selectFile(current.rawPath, "staged");
+      }
+    } else if (diffScope === "staged" && !current.hasStaged) {
+      const nextStaged = allFiles.find((f) => f.hasStaged);
+      if (nextStaged) {
+        selectFile(nextStaged.rawPath, "staged");
+      } else if (current.hasUnstaged) {
+        selectFile(current.rawPath, "unstaged");
+      }
+    }
+  }, [selectedFilePath, diffScope, snapshot.workspace.files, selectFile]);
 
   const activeEntry =
     snapshot.workspace.files.find((f) => f.rawPath === selectedFilePath) ??
@@ -67,12 +109,13 @@ export function ChangesWorkspacePage({ snapshot }: IChangesWorkspacePageProps) {
 
   return (
     <div className={styles.grid}>
-      {/* Left Column: Staged, Unstaged & Commit Composer */}
+      {/* Left Flush Column: Staged, Unstaged & Minimal Commit Composer */}
       <section className={styles.leftColumn}>
         <div className={styles.sectionHeader}>
           <span>Staged ({stagedFiles.length})</span>
           {stagedFiles.length > 0 && (
-            <PillButton
+            <IconButton
+              label="Unstage All Files"
               onClick={() =>
                 void mut
                   .handleAction(gitClient.unstageAll(snapshot.repoPath))
@@ -80,15 +123,15 @@ export function ChangesWorkspacePage({ snapshot }: IChangesWorkspacePageProps) {
               }
               size="xs"
             >
-              Unstage All
-            </PillButton>
+              <MinusIcon className="h-3.5 w-3.5" />
+            </IconButton>
           )}
         </div>
 
-        <div className="max-h-36 overflow-y-auto space-y-1 pr-0.5">
+        <div className="max-h-36 overflow-y-auto space-y-0.5 pr-0.5">
           {stagedFiles.length === 0 ? (
-            <div className="text-[12px] text-[var(--gg-ink-muted)] px-2 py-2">
-              No files staged yet.
+            <div className="text-[11.5px] text-[var(--gg-ink-muted)] px-1.5 py-1.5">
+              None staged
             </div>
           ) : (
             stagedFiles.map((f) => (
@@ -100,36 +143,37 @@ export function ChangesWorkspacePage({ snapshot }: IChangesWorkspacePageProps) {
                     : styles.fileItemIdle,
                 )}
                 key={`st-${f.rawPath}`}
-                onClick={() => selectFile(f.rawPath, "staged")}
               >
-                <span className="text-[12px] font-medium truncate gg-mono">
-                  {f.filePath}
-                </span>
                 <button
-                  aria-label={`Unstage ${f.rawPath}`}
-                  className="h-6 w-6 rounded-full hover:bg-black/8 dark:hover:bg-white/10 flex items-center justify-center cursor-pointer"
-                  onClick={(e) => {
-                    e.stopPropagation();
+                  className="text-[12px] font-medium truncate gg-mono flex-1 text-left cursor-pointer"
+                  onClick={() => selectFile(f.rawPath, "staged")}
+                  type="button"
+                >
+                  {f.filePath}
+                </button>
+                <IconButton
+                  label={`Unstage ${f.filePath}`}
+                  onClick={() =>
                     void mut
                       .handleAction(
                         gitClient.unstageFiles(snapshot.repoPath, [f.rawPath]),
                       )
-                      .then(refreshStaging);
-                  }}
-                  title="Unstage file"
-                  type="button"
+                      .then(refreshStaging)
+                  }
+                  size="xs"
                 >
                   <MinusIcon className="h-3.5 w-3.5" />
-                </button>
+                </IconButton>
               </div>
             ))
           )}
         </div>
 
         <div className={styles.sectionHeader}>
-          <span>Changes ({unstagedFiles.length})</span>
+          <span>Modified ({unstagedFiles.length})</span>
           {unstagedFiles.length > 0 && (
-            <PillButton
+            <IconButton
+              label="Stage All Files"
               onClick={() =>
                 void mut
                   .handleAction(gitClient.stageAll(snapshot.repoPath))
@@ -137,15 +181,15 @@ export function ChangesWorkspacePage({ snapshot }: IChangesWorkspacePageProps) {
               }
               size="xs"
             >
-              Stage All
-            </PillButton>
+              <PlusIcon className="h-3.5 w-3.5" />
+            </IconButton>
           )}
         </div>
 
         <div className={styles.fileList}>
           {unstagedFiles.length === 0 ? (
-            <div className="text-[12px] text-[var(--gg-ink-muted)] px-2 py-4">
-              Working tree is clean.
+            <div className="text-[11.5px] text-[var(--gg-ink-muted)] px-1.5 py-3">
+              Working tree clean
             </div>
           ) : (
             unstagedFiles.map((f) => (
@@ -157,86 +201,92 @@ export function ChangesWorkspacePage({ snapshot }: IChangesWorkspacePageProps) {
                     : styles.fileItemIdle,
                 )}
                 key={`un-${f.rawPath}`}
-                onClick={() => selectFile(f.rawPath, "unstaged")}
               >
-                <div className="min-w-0 flex-1">
+                <button
+                  className="min-w-0 flex-1 text-left cursor-pointer"
+                  onClick={() => selectFile(f.rawPath, "unstaged")}
+                  type="button"
+                >
                   <div className="text-[12px] font-medium truncate gg-mono">
                     {f.filePath}
                   </div>
-                  <div className="text-[10.5px] text-[var(--gg-ink-muted)]">
-                    {f.statusLabel}
-                  </div>
-                </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    aria-label={`Discard ${f.rawPath}`}
-                    className="h-6 w-6 rounded-full hover:bg-red-500/15 text-red-500 flex items-center justify-center cursor-pointer"
-                    onClick={(e) => {
-                      e.stopPropagation();
+                </button>
+                <div className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 flex items-center gap-0.5 shrink-0 transition-opacity">
+                  <IconButton
+                    label={`Discard edits in ${f.filePath}`}
+                    onClick={() =>
                       openModal({
                         kind: "confirmDiscardFiles",
                         trackedPaths: f.isUntracked ? [] : [f.rawPath],
                         untrackedPaths: f.isUntracked ? [f.rawPath] : [],
                         displayLabel: f.filePath,
-                      });
-                    }}
-                    title="Discard file edits"
-                    type="button"
+                      })
+                    }
+                    size="xs"
+                    tone="danger"
                   >
-                    <Trash2Icon className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    aria-label={`Stage ${f.rawPath}`}
-                    className="h-6 w-6 rounded-full hover:bg-sky-500/15 text-sky-600 flex items-center justify-center cursor-pointer"
-                    onClick={(e) => {
-                      e.stopPropagation();
+                    <Trash2Icon className="h-3 w-3" />
+                  </IconButton>
+                  <IconButton
+                    label={`Stage ${f.filePath}`}
+                    onClick={() =>
                       void mut
                         .handleAction(
                           gitClient.stageFiles(snapshot.repoPath, [f.rawPath]),
                         )
-                        .then(refreshStaging);
-                    }}
-                    title="Stage file"
-                    type="button"
+                        .then(refreshStaging)
+                    }
+                    size="xs"
                   >
                     <PlusIcon className="h-3.5 w-3.5" />
-                  </button>
+                  </IconButton>
                 </div>
               </div>
             ))
           )}
         </div>
 
-        {/* Commit Composer */}
+        {/* Minimal Iconized Commit Composer */}
         <div className={styles.composerCard}>
           <textarea
+            aria-label="Snapshot commit message"
             className={styles.composerInput}
             onChange={(e) => setCommitMessage(e.target.value)}
-            placeholder={`Commit message on ${snapshot.head.displayName}…`}
+            placeholder={`Snapshot summary on ${snapshot.head.displayName}…`}
             rows={2}
             value={commitMessage}
           />
           <div className="flex items-center justify-between gap-2">
-            <label className="flex items-center gap-1.5 text-[11.5px] text-[var(--gg-ink-secondary)] cursor-pointer">
-              <input
-                checked={amendCommit}
-                onChange={(e) => {
-                  const checked = e.target.checked;
-                  setAmendCommit(checked);
-                  if (checked && !commitMessage.trim()) {
+            <RadixTooltip label="Amend previous commit" side="top">
+              <button
+                aria-label="Amend previous commit"
+                aria-pressed={amendCommit}
+                className={cn(
+                  "h-6.5 px-2 rounded text-[11px] font-medium inline-flex items-center gap-1 border transition-colors cursor-pointer",
+                  amendCommit
+                    ? "bg-[var(--gg-accent-soft)] border-[var(--gg-accent-border)] text-[var(--gg-accent-text)]"
+                    : "bg-[var(--gg-glass-strong)] border-[var(--gg-hairline)] text-[var(--gg-ink-secondary)] hover:text-[var(--gg-ink)]",
+                )}
+                onClick={() => {
+                  const next = !amendCommit;
+                  setAmendCommit(next);
+                  if (next && !commitMessage.trim()) {
                     void gitClient
                       .getHeadCommitMessage(snapshot.repoPath)
                       .then((m) => setCommitMessage(m));
                   }
                 }}
-                type="checkbox"
-              />
-              <span>Amend</span>
-            </label>
+                type="button"
+              >
+                <RotateCcwIcon className="h-3 w-3" />
+                <span>Amend</span>
+              </button>
+            </RadixTooltip>
 
-            <div className="flex items-center gap-1.5">
-              <PillButton
+            <div className="flex items-center gap-1">
+              <IconButton
                 disabled={!commitMessage.trim() || stagedFiles.length === 0}
+                label="Commit Staged Only"
                 onClick={() => {
                   void mut
                     .handleTurn(
@@ -254,71 +304,106 @@ export function ChangesWorkspacePage({ snapshot }: IChangesWorkspacePageProps) {
                     });
                 }}
                 size="sm"
-                variant="subtle"
+                tone="subtle"
+                tooltipSide="top"
               >
                 <CheckIcon className="h-3.5 w-3.5" />
-                Commit Staged
-              </PillButton>
-              <PillButton
-                disabled={
-                  !commitMessage.trim() ||
-                  snapshot.workspace.totalChangedCount === 0
-                }
-                onClick={() => {
-                  void mut
-                    .quickCommitAll(commitMessage, amendCommit)
-                    .then((r) => {
-                      if (r.ok) {
-                        setCommitMessage("");
-                        setAmendCommit(false);
-                      }
-                    });
-                }}
-                size="sm"
-                variant="primary"
+              </IconButton>
+
+              <RadixTooltip
+                label="Stage All & Save Snapshot"
+                side="top"
               >
-                <SparklesIcon className="h-3.5 w-3.5" />
-                Commit All
-              </PillButton>
+                <button
+                  aria-label="Stage all and save snapshot"
+                  className="gg-orb-button h-7 px-2.5 rounded-md text-[11.5px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+                  disabled={
+                    !commitMessage.trim() ||
+                    snapshot.workspace.totalChangedCount === 0
+                  }
+                  onClick={() => {
+                    void mut
+                      .quickCommitAll(commitMessage, amendCommit)
+                      .then((r) => {
+                        if (r.ok) {
+                          setCommitMessage("");
+                          setAmendCommit(false);
+                        }
+                      });
+                  }}
+                  type="button"
+                >
+                  <GitCommitHorizontalIcon className="h-3.5 w-3.5" />
+                  <span>Save</span>
+                </button>
+              </RadixTooltip>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Right Column: Interactive Hunk & Line Staging Diff */}
+      {/* Right Flush Column: Interactive Hunk & Line Staging Diff */}
       <section className={styles.rightColumn}>
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <div className="text-[13.5px] font-semibold text-[var(--gg-ink)] gg-mono">
-              {activeEntry ? activeEntry.filePath : "Select a changed file"}
-            </div>
-            <div className="text-[11.5px] text-[var(--gg-ink-muted)]">
-              Click any + / - line to stage or unstage individual lines, or stage entire hunks
-            </div>
-          </div>
+        <div className={styles.rightHeader}>
+          <span className="text-[12.5px] font-semibold text-[var(--gg-ink)] gg-mono truncate">
+            {activeEntry ? activeEntry.filePath : "No file selected"}
+          </span>
+          {activeEntry && (
+            <span className="text-[11px] text-[var(--gg-ink-muted)] uppercase font-semibold shrink-0">
+              {diffScope}
+            </span>
+          )}
         </div>
 
-        <div className="flex-1 overflow-y-auto space-y-3 pr-0.5">
-          {(workingDiffQuery.data?.hunks ?? []).length === 0 ? (
-            <div className="h-full flex items-center justify-center text-[13px] text-[var(--gg-ink-muted)]">
-              {activeEntry
-                ? "No diff hunks for this scope."
-                : "Your working directory is clean."}
+        <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
+          {workingDiffQuery.isLoading && !workingDiffQuery.data && activeEntry ? (
+            <div className="space-y-2.5" role="status">
+              {[1, 2].map((idx) => (
+                <div className={styles.hunkCard} key={idx}>
+                  <div className="px-3 py-2 flex items-center justify-between">
+                    <div className="h-4 w-36 rounded gg-skeleton" />
+                    <div className="h-5 w-16 rounded gg-skeleton" />
+                  </div>
+                  <div className="p-3 space-y-1.5">
+                    <div className="h-3.5 w-full rounded gg-skeleton" />
+                    <div className="h-3.5 w-4/5 rounded gg-skeleton" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (workingDiffQuery.data?.hunks ?? []).length === 0 ? (
+            <div className="h-full flex items-center justify-center text-[12.5px] text-[var(--gg-ink-muted)]">
+              {activeEntry ? "No diff hunks in this scope." : "Working tree clean."}
             </div>
           ) : (
             (workingDiffQuery.data?.hunks ?? []).map((hunk) => {
               const selectedLineIds = selectedLinesByHunk[hunk.index] ?? [];
               const isStagedView = diffScope === "staged";
+              const formattedHunk = formatRawHunkHeader(
+                hunk.header,
+                hunk.oldStart,
+                hunk.oldLines,
+                hunk.newStart,
+                hunk.newLines,
+              );
 
               return (
                 <div className={styles.hunkCard} key={hunk.index}>
                   <div className={styles.hunkBar}>
-                    <span className="gg-mono text-sky-600 dark:text-sky-400 truncate">
-                      {hunk.header}
-                    </span>
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="font-semibold text-[var(--gg-accent-text)] shrink-0">
+                        {formattedHunk.label}
+                      </span>
+                      {formattedHunk.scopeHint && (
+                        <span className="gg-mono text-[11px] text-[var(--gg-ink-muted)] truncate">
+                          {formattedHunk.scopeHint}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
                       {selectedLineIds.length > 0 && activeEntry && (
-                        <PillButton
+                        <IconButton
+                          label={`${isStagedView ? "Unstage" : "Stage"} ${selectedLineIds.length} Selected Line(s)`}
                           onClick={() =>
                             void mut
                               .handleAction(
@@ -333,13 +418,13 @@ export function ChangesWorkspacePage({ snapshot }: IChangesWorkspacePageProps) {
                               .then(refreshStaging)
                           }
                           size="xs"
-                          variant="primary"
+                          tone="accent"
                         >
-                          {isStagedView ? "Unstage" : "Stage"}{" "}
-                          {selectedLineIds.length} Line(s)
-                        </PillButton>
+                          <CheckIcon className="h-3 w-3" />
+                        </IconButton>
                       )}
-                      <PillButton
+                      <IconButton
+                        label={isStagedView ? "Unstage Hunk" : "Stage Hunk"}
                         onClick={() =>
                           void mut
                             .handleAction(
@@ -352,9 +437,14 @@ export function ChangesWorkspacePage({ snapshot }: IChangesWorkspacePageProps) {
                             .then(refreshStaging)
                         }
                         size="xs"
+                        tone="subtle"
                       >
-                        {isStagedView ? "Unstage Hunk" : "Stage Hunk"}
-                      </PillButton>
+                        {isStagedView ? (
+                          <MinusIcon className="h-3.5 w-3.5" />
+                        ) : (
+                          <PlusIcon className="h-3.5 w-3.5" />
+                        )}
+                      </IconButton>
                     </div>
                   </div>
 
@@ -386,7 +476,7 @@ export function ChangesWorkspacePage({ snapshot }: IChangesWorkspacePageProps) {
                           }}
                           type="button"
                         >
-                          <span className="w-8 text-right opacity-50 shrink-0">
+                          <span className="w-8 text-right opacity-55 shrink-0">
                             {line.newLineNo || line.oldLineNo || ""}
                           </span>
                           <span className="w-3 shrink-0 font-bold">

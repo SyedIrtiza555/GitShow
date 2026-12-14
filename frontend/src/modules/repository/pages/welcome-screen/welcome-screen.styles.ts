@@ -1,19 +1,20 @@
 export const welcomeScreenStyles = {
-  page: "flex-1 flex items-center justify-center p-6 overflow-y-auto",
-  bentoWrap: "w-full max-w-3xl grid grid-cols-1 md:grid-cols-12 gap-4",
+  page: "flex-1 min-h-0 bg-[var(--gg-glass)] flex items-center justify-center p-6 overflow-y-auto",
+  bentoWrap:
+    "w-full max-w-2xl rounded-lg border border-[var(--gg-hairline)] bg-[var(--gg-canvas)] grid grid-cols-1 md:grid-cols-12 overflow-hidden",
   heroCard:
-    "gg-glass-card md:col-span-7 rounded-[30px] p-7 flex flex-col justify-between gap-6",
+    "md:col-span-7 p-6 md:border-r border-b md:border-b-0 border-[var(--gg-hairline)] flex flex-col justify-between gap-6",
   eyebrow:
-    "inline-flex items-center gap-2 rounded-full bg-sky-500/12 dark:bg-sky-400/15 px-3 py-1 text-[11.5px] font-semibold text-sky-700 dark:text-sky-300 w-fit",
+    "inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.05em] text-[var(--gg-accent-text)] w-fit",
   heroTitle:
-    "text-[28px] font-semibold tracking-[-0.03em] leading-[1.15] text-[var(--gg-ink)] mt-3",
+    "text-[20px] font-semibold tracking-[-0.02em] leading-[1.25] text-[var(--gg-ink)] mt-2",
   heroCopy:
-    "text-[13.5px] leading-relaxed text-[var(--gg-ink-secondary)] mt-2.5",
-  actionRow: "flex flex-wrap items-center gap-2.5",
+    "text-[12.5px] leading-relaxed text-[var(--gg-ink-secondary)] mt-1.5",
+  actionRow: "flex flex-wrap items-center gap-2",
   recentsCard:
-    "gg-glass-card md:col-span-5 rounded-[30px] p-6 flex flex-col gap-3",
+    "md:col-span-5 p-5 bg-[var(--gg-glass)] flex flex-col gap-2.5",
   recentsTitle:
-    "text-[14px] font-semibold tracking-[-0.01em] text-[var(--gg-ink)]",
+    "text-[11px] font-semibold uppercase tracking-[0.05em] text-[var(--gg-ink-muted)]",
   recentItem:
-    "w-full text-left rounded-2xl bg-[var(--gg-tile)] hover:bg-[var(--gg-tile-hover)] border border-[var(--gg-hairline)] px-3.5 py-2.5 transition-colors cursor-pointer",
+    "w-full text-left rounded-md hover:bg-[var(--gg-tile-hover)] border border-transparent hover:border-[var(--gg-hairline)] px-2.5 py-2 transition-colors cursor-pointer",
 } as const;

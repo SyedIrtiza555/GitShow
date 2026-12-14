@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 4,
+  "defaultScopeFilter": "ALL",
+  "defaultCategoryFilter": "ALL",
+  "confirmMutatingActions": true,
+  "dryRunMode": false,
+  "scanWingetApps": true,
+  "hideSystemRedistributables": true,
+  "wingetMaxItems": 120,
+  "cacheStartupScan": true,
+  "logActionHistory": true,
+  "autoRefreshPath": true,
+  "maxBackups": 5,
+  "pinnedPackages": [],
+  "hiddenPackages": [],
+  "enabledProviders": {
+    "system": true,
+    "winget": true,
+    "choco": true,
+    "npm": true,
+    "pnpm": true,
+    "bun": true,
+    "uv": true,
+    "pip": true,
+    "cargo": true,
+    "go": true,
+    "dotnet": true
+  }
+}

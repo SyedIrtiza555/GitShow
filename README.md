@@ -1,37 +1,47 @@
-# GitGraph v4
+# GitShow
 
-Minimalist, macOS-inspired bezel-less desktop Git-Flow swimlane client built with **Go + Wails v2** (`Frameless: true` + 100% native `git.exe`) and **React 19 + TypeScript + Tailwind CSS v4 + TanStack Query + Zustand** following the modular **`frontend-architecture`** specification.
+Bezel-less desktop repository, package, AI-agent, and spec command center built as a **single portable native binary** with **Go + Wails v2** and **React 19 + TypeScript + Tailwind CSS v4 + TanStack Query + Zustand + `@assistant-ui/react`**.
 
-## Architecture
+## Core Modules
 
-- **Go Backend (`internal/`)**:
-  - `internal/graph/swimlane.go` — Classifies active and historical merged branches into canonical Git-Flow swimlanes (`feature branches`, `develop`, `release branches`, `hotfixes`, `main`/`master`, `stashes`) with non-overlapping sub-lane interval packing.
-  - `internal/git/` — Native `git.exe` execution, parallel snapshot loading, per-file/hunk/line staging, conflict resolution, stashes, worktrees, blame, and headless interactive rebase.
-- **Modular Frontend (`frontend/src/`)**:
-  - `src/routes/` — Thin SPA routing shell (`AppShell.tsx`) mounting feature modules via public barrels.
-  - `src/modules/repository` — Bezel-less macOS window controls, floating pill dock with sky-blue `+` quick-action orb, grouped Git-Flow branch sidebar, and welcome screen.
-  - `src/modules/graph` — Chronological `Time ↓` / `Newest ↑` Git-Flow Swimlane SVG diagram (with floating speech-bubble callout cards & Tag callouts) + 1-click Classic Compact toggle + Interactive Rebase.
-  - `src/modules/inspector` — Commit overview, file history filter, unified patch viewer, and line blame.
-  - `src/modules/staging` — Per-file, per-hunk, and per-line interactive staging & commit composer.
-  - `src/modules/conflicts` — Side-by-side `Ours` vs `Theirs` conflict resolver.
-  - `src/modules/automation` — `Ctrl+K` fuzzy command palette, stash/worktree shelf, live `git.exe` command stream, and repo task runner.
-  - `src/shared/` — Single typed Wails RPC client (`gitClient.ts`), `QueryClient`, root `workspace.store.ts`, and frosted-glass UI primitives.
+- **Git Graph & Repository Engine (`internal/git`, `internal/graph`, `internal/scripts`, `internal/osopen`)**
+  - Native `git.exe` commit graph, lane packing, per-file/hunk/line interactive staging, side-by-side conflict resolver, stashes, worktrees, blame, interactive rebase, and automatic `.vscode` workspace bootstrap.
+- **11-Ecosystem Package Manager (`internal/packages`, `frontend/src/modules/packages`)**
+  - Unified scanner across `winget`, `scoop`, `choco`, `npm`, `pnpm`, `bun`, `pip`/`pipx`, `uv`, `cargo`, `go`, and `dotnet`, with cancelable live-streaming CLI execution, rolling atomic snapshots, and a read-only **PATH Doctor**.
+- **AI Agent Atlas & Zero-Token Junction Sync (`internal/agents`, `frontend/src/modules/agents`)**
+  - Discovers rules, skills, subagents, hooks, and read-only MCP configs across installed AI coding harnesses (`Antigravity`, `Claude Code`, `.agents`, `OpenCode`, `Roo`, `Cline`, `Cursor`, `Codex`), featuring frontmatter bloat/duplicate diagnostics, `.disabled` toggling, and zero-token Windows NTFS `mklink /J` **Junction Sync** with pre-link backups.
+- **Buff Low-Token Spec Map (`internal/buffmap`, `.buff/`, `frontend/src/modules/buffmap`)**
+  - Single-source-of-truth capability map (`.buff/map.md` + `lat.md` graph) with deterministic 0-token **Buff Doctor**, repo-vs-chunk token savings metrics, and 1-click low-token context packing.
+- **Assistant-UI & 4-Stage Swarm Planner (`internal/assistant`, `frontend/src/modules/assistant`)**
+  - App-wide `@assistant-ui/react` primitives, collapsible assistant drawer, 0-token local analyzer, and 4-stage diversified Swarm handoff loop (`Scout -> UX & Arch Critic -> Inversion & Safety -> Pareto Synthesizer`) supporting Groq, OpenRouter, and Ollama.
 
 ## Quick Commands
 
-Run backend tests:
+Run Go backend test suites:
 
 ```powershell
-go test ./... -v -count=1
+go test ./... -count=1
 ```
 
-Run frontend typecheck, unit tests, and production bundle:
+Install frontend dependencies:
 
 ```powershell
-cd frontend && npm run typecheck && npm test && npm run build
+npm --prefix frontend install
 ```
 
-Compile single portable Windows binary (`build/bin/GitGraph-v4.exe`):
+Run frontend TypeScript check:
+
+```powershell
+npm --prefix frontend run typecheck
+```
+
+Run frontend unit tests:
+
+```powershell
+npm --prefix frontend test
+```
+
+Compile the single portable Windows desktop binary (`build/bin/GitGraph-v4.exe`):
 
 ```powershell
 wails build -clean

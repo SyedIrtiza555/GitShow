@@ -1,14 +1,16 @@
 import React from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   FolderOpenIcon,
+  GitBranchIcon,
   NetworkIcon,
-  PlusCircleIcon,
-  SparklesIcon,
+  PlusIcon,
 } from "lucide-react";
 import { DEMO_REPO_PATH } from "@/shared/api-client/demoSnapshot";
 import { PillButton } from "@/shared/components/GlassPrimitives";
 import { useWorkspaceUiStore } from "@/shared/store/workspace.store";
 import { extractRepoName } from "@/shared/utils/format";
+import { prefetchRepoSnapshot } from "../../hooks/useRepositoryData";
 import { welcomeScreenStyles as styles } from "./welcome-screen.styles";
 
 export interface IWelcomeScreenProps {
@@ -24,6 +26,8 @@ export function WelcomeScreen({
   onPickFolder,
   onSelectRepo,
 }: IWelcomeScreenProps) {
+  const qc = useQueryClient();
+  const commitDepth = useWorkspaceUiStore((s) => s.commitDepth);
   const openModal = useWorkspaceUiStore((s) => s.openModal);
 
   return (
@@ -33,40 +37,38 @@ export function WelcomeScreen({
           <div>
             <span className={styles.eyebrow}>
               <NetworkIcon className="h-3.5 w-3.5" />
-              GitGraph v4 · Swimlane Architecture
+              GitShow
             </span>
-            <h1 className={styles.heroTitle}>
-              See every branch as a calm, living swimlane.
-            </h1>
+            <h1 className={styles.heroTitle}>Open a local Git workspace</h1>
             <p className={styles.heroCopy}>
-              Explore feature, develop, release, hotfix, and production tracks
-              with directed merge curves, tag callouts, and native{" "}
-              <code className="gg-mono text-[12px]">git.exe</code> precision.
+              Inspect snapshots, worktrees, agent branches, and diffs with
+              direct{" "}
+              <code className="gg-mono text-[11.5px]">git</code> execution.
             </p>
           </div>
 
           <div className={styles.actionRow}>
-            <PillButton onClick={onPickFolder} size="lg" variant="primary">
-              <FolderOpenIcon className="h-4 w-4" />
-              Open Repository
+            <PillButton onClick={onPickFolder} size="md" variant="primary">
+              <FolderOpenIcon className="h-3.5 w-3.5" />
+              Open Folder
             </PillButton>
             <PillButton
               onClick={() =>
                 openModal({ kind: "initRepo", initialFolder: candidatePath })
               }
-              size="lg"
+              size="md"
               variant="subtle"
             >
-              <PlusCircleIcon className="h-4 w-4" />
-              git init
+              <PlusIcon className="h-3.5 w-3.5" />
+              Init Repo
             </PillButton>
             <PillButton
               onClick={() => onSelectRepo(DEMO_REPO_PATH)}
-              size="lg"
+              size="md"
               variant="ghost"
             >
-              <SparklesIcon className="h-4 w-4 text-pink-500" />
-              Preview Git-Flow Diagram
+              <GitBranchIcon className="h-3.5 w-3.5 text-[var(--gg-accent-text)]" />
+              Sample Graph
             </PillButton>
           </div>
         </section>
@@ -76,7 +78,7 @@ export function WelcomeScreen({
           {recentRepos.length === 0 ? (
             <div className="flex-1 flex items-center justify-center text-center text-[12.5px] text-[var(--gg-ink-muted)] px-3 py-8">
               Open any local folder with a .git directory to start visualizing
-              its branch swimlanes.
+              its branch graph.
             </div>
           ) : (
             <div className="space-y-2 overflow-y-auto max-h-64 pr-0.5">
@@ -85,6 +87,7 @@ export function WelcomeScreen({
                   className={styles.recentItem}
                   key={rp}
                   onClick={() => onSelectRepo(rp)}
+                  onMouseEnter={() => prefetchRepoSnapshot(qc, rp, commitDepth)}
                   type="button"
                 >
                   <div className="text-[13px] font-medium text-[var(--gg-ink)] truncate">

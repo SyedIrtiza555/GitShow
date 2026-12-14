@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef } from "react";
+import React, { useMemo } from "react";
 import { FilterXIcon } from "lucide-react";
 import { gitClient } from "@/shared/api-client/gitClient";
 import { PillButton } from "@/shared/components/GlassPrimitives";
@@ -9,10 +9,9 @@ import {
   useGitRepoMutations,
 } from "@/modules/repository";
 import { useGraphUiStore } from "../../stores/graph.store";
-import { filterCommitsByQuery } from "../../utils/swimlaneGeometry";
-import { SwimlaneSvgCanvas } from "./components/SwimlaneSvgCanvas";
+import { filterCommits } from "../../utils/graphFilters";
+import { CompactBranchMenu } from "./components/CompactBranchMenu";
 import { CompactGraphList } from "./components/CompactGraphList";
-import { FloatingCanvasHud } from "./components/FloatingCanvasHud";
 import { graphCanvasStyles as styles } from "./graph-canvas.styles";
 
 export interface IGraphCanvasPageProps {
@@ -20,16 +19,21 @@ export interface IGraphCanvasPageProps {
 }
 
 export function GraphCanvasPage({ snapshot }: IGraphCanvasPageProps) {
-  const displayMode = useGraphUiStore((s) => s.displayMode);
   const searchQuery = useGraphUiStore((s) => s.searchQuery);
-  const setZoomLevel = useGraphUiStore((s) => s.setZoomLevel);
+  const setSearchQuery = useGraphUiStore((s) => s.setSearchQuery);
+  const selectedBranchFilter = useGraphUiStore((s) => s.selectedBranchFilter);
+  const setSelectedBranchFilter = useGraphUiStore(
+    (s) => s.setSelectedBranchFilter,
+  );
+  const agentFilter = useGraphUiStore((s) => s.agentFilter);
+  const setAgentFilter = useGraphUiStore((s) => s.setAgentFilter);
+  const envFilter = useGraphUiStore((s) => s.envFilter);
+  const setEnvFilter = useGraphUiStore((s) => s.setEnvFilter);
 
   const fileHistoryPath = useWorkspaceUiStore((s) => s.fileHistoryPath);
   const setFileHistoryPath = useWorkspaceUiStore((s) => s.setFileHistoryPath);
   const setActiveDock = useWorkspaceUiStore((s) => s.setActiveDock);
-
-  const viewportRef = useRef<HTMLDivElement | null>(null);
-  const baseLayoutWidthRef = useRef<number>(960);
+  const pushToast = useWorkspaceUiStore((s) => s.pushToast);
 
   const mut = useGitRepoMutations(snapshot.repoPath);
   const fileHashesQuery = useFileHistoryHashes(
@@ -44,25 +48,101 @@ export function GraphCanvasPage({ snapshot }: IGraphCanvasPageProps) {
 
   const visibleCommits = useMemo(
     () =>
-      filterCommitsByQuery(snapshot.commits, searchQuery, fileHistorySet),
-    [snapshot.commits, searchQuery, fileHistorySet],
+      filterCommits(
+        snapshot.commits,
+        searchQuery,
+        selectedBranchFilter,
+        fileHistorySet,
+        agentFilter,
+        envFilter,
+        snapshot.worktrees,
+      ),
+    [
+      snapshot.commits,
+      searchQuery,
+      selectedBranchFilter,
+      fileHistorySet,
+      agentFilter,
+      envFilter,
+      snapshot.worktrees,
+    ],
   );
 
-  const handleFitToCanvas = useCallback(() => {
-    const vw = viewportRef.current?.clientWidth ?? 1000;
-    const targetZoom = (vw - 24) / Math.max(480, baseLayoutWidthRef.current);
-    setZoomLevel(targetZoom);
-  }, [setZoomLevel]);
+  const hasActiveFilter = Boolean(
+    searchQuery.trim() ||
+      selectedBranchFilter ||
+      agentFilter ||
+      envFilter ||
+      fileHistoryPath,
+  );
+
+  const handleMoveBranch = (branchName: string, targetSha: string) => {
+    if (branchName === snapshot.head.displayName) {
+      void mut.handleAction(
+        gitClient.resetBranch(snapshot.repoPath, targetSha, "mixed"),
+      );
+      return;
+    }
+    void mut.handleAction(
+      gitClient.moveBranch(snapshot.repoPath, branchName, targetSha, "mixed"),
+    );
+  };
+
+  const handleReorderCommit = async (
+    draggedSha: string,
+    targetSha: string,
+  ) => {
+    const unpushed = snapshot.commits.filter(
+      (c) => c.isUnpushed && !c.isMergeCommit && !c.isStash,
+    );
+    const oldestUnpushed = unpushed[unpushed.length - 1];
+    const baseSha = oldestUnpushed?.parentHashes[0];
+    if (!baseSha) {
+      pushToast("Cannot reorder root commit without a parent base.", "info");
+      return;
+    }
+
+    try {
+      const plan = await gitClient.prepareInteractiveRebase(
+        snapshot.repoPath,
+        baseSha,
+      );
+      const fromIdx = plan.entries.findIndex((e) => e.hash === draggedSha);
+      const toIdx = plan.entries.findIndex((e) => e.hash === targetSha);
+      if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return;
+
+      const reordered = [...plan.entries];
+      const [moved] = reordered.splice(fromIdx, 1);
+      reordered.splice(toIdx, 0, moved);
+
+      await mut.handleAction(
+        gitClient.executeInteractiveRebase(
+          snapshot.repoPath,
+          baseSha,
+          reordered,
+        ),
+      );
+    } catch (err) {
+      pushToast(
+        err instanceof Error ? err.message : "Could not reorder snapshots.",
+        "error",
+      );
+    }
+  };
 
   return (
     <section className={styles.card}>
-      {/* Floating Top-Right Widget for Views, Zoom Presets, Filters & Zen Mode */}
-      <FloatingCanvasHud onFitToCanvas={handleFitToCanvas} />
+      <CompactBranchMenu
+        onCheckout={(ref) => mut.checkout.mutate(ref)}
+        snapshot={snapshot}
+        totalVisibleCount={snapshot.commits.length}
+      />
 
-      {/* Active Git Operation Banner */}
       {snapshot.operation.active && (
         <div className={styles.opBanner}>
-          <span className="font-medium truncate">{snapshot.operation.label}</span>
+          <span className="font-medium truncate">
+            {snapshot.operation.label}
+          </span>
           <div className="flex items-center gap-1.5 shrink-0">
             {snapshot.workspace.conflictedCount > 0 && (
               <PillButton
@@ -99,7 +179,6 @@ export function GraphCanvasPage({ snapshot }: IGraphCanvasPageProps) {
         </div>
       )}
 
-      {/* File History Filter Banner */}
       {fileHistoryPath && (
         <div className={styles.fileFilterBanner}>
           <span>
@@ -116,15 +195,30 @@ export function GraphCanvasPage({ snapshot }: IGraphCanvasPageProps) {
         </div>
       )}
 
-      {/* Main Graph Surface */}
       {visibleCommits.length === 0 ? (
         <div className={styles.emptyBox}>
-          {snapshot.head.isUnborn
-            ? "This repository has no commits yet. Click the blue + button below to create your initial commit."
-            : "No commits match the active filter."}
+          <span>
+            {snapshot.head.isUnborn
+              ? "No snapshots saved yet. Click the + Quick Actions button in the top bar to save your first commit."
+              : "No snapshots match the active branch, agent, or environment filter."}
+          </span>
+          {hasActiveFilter && !snapshot.head.isUnborn && (
+            <PillButton
+              onClick={() => {
+                setSearchQuery("");
+                setSelectedBranchFilter(null);
+                setAgentFilter(null);
+                setEnvFilter(null);
+                setFileHistoryPath(null);
+              }}
+              size="xs"
+            >
+              Reset filters
+            </PillButton>
+          )}
         </div>
-      ) : displayMode === "swimlane" ? (
-        <SwimlaneSvgCanvas
+      ) : (
+        <CompactGraphList
           commits={visibleCommits}
           onCheckout={(ref) => mut.checkout.mutate(ref)}
           onCherryPick={(sha) =>
@@ -132,13 +226,14 @@ export function GraphCanvasPage({ snapshot }: IGraphCanvasPageProps) {
               gitClient.cherryPick(snapshot.repoPath, sha, false),
             )
           }
-          onLayoutWidthChange={(w) => {
-            baseLayoutWidthRef.current = w;
-          }}
           onMerge={(sourceRef) =>
             mut.mergeBranch.mutate({ sourceRef, noFastForward: true })
           }
+          onMoveBranch={handleMoveBranch}
           onRebase={(targetRef) => mut.rebaseOnto.mutate(targetRef)}
+          onReorderCommit={(dragSha, dropSha) =>
+            void handleReorderCommit(dragSha, dropSha)
+          }
           onResetSoftMixed={(sha, mode) =>
             void mut.handleAction(
               gitClient.resetBranch(snapshot.repoPath, sha, mode),
@@ -149,13 +244,8 @@ export function GraphCanvasPage({ snapshot }: IGraphCanvasPageProps) {
               gitClient.revertCommit(snapshot.repoPath, sha, isMerge, false),
             )
           }
+          showWipRow={!hasActiveFilter}
           snapshot={snapshot}
-          viewportRef={viewportRef}
-        />
-      ) : (
-        <CompactGraphList
-          commits={visibleCommits}
-          onCheckout={(ref) => mut.checkout.mutate(ref)}
         />
       )}
     </section>

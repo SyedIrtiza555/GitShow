@@ -1,5 +1,6 @@
 import React, { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { RefreshCwIcon } from "lucide-react";
 import { gitClient } from "@/shared/api-client/gitClient";
 import { PillButton } from "@/shared/components/GlassPrimitives";
 import { cn } from "@/shared/utils/cn";
@@ -54,7 +55,7 @@ export function ConflictResolverPage({ snapshot }: IConflictResolverPageProps) {
 
   return (
     <div className={styles.grid}>
-      <section className={styles.fileColumn}>
+      <section aria-label="Conflicted files" className={styles.fileColumn}>
         <div className="flex items-center justify-between">
           <h2 className="text-[14px] font-semibold text-[var(--gg-ink)]">
             Conflicted Files ({conflictedFiles.length})
@@ -76,27 +77,32 @@ export function ConflictResolverPage({ snapshot }: IConflictResolverPageProps) {
 
         <div className="flex-1 overflow-y-auto space-y-1.5">
           {conflictedFiles.length === 0 ? (
-            <div className="py-8 text-center text-[12.5px] text-[var(--gg-ink-muted)]">
+            <div
+              className="py-8 text-center text-[12.5px] text-[var(--gg-ink-muted)]"
+              role="status"
+            >
               All merge conflicts resolved.
             </div>
           ) : (
-            conflictedFiles.map((f) => (
-              <button
-                className={cn(
-                  styles.fileBtn,
-                  selectedConflictPath === f.rawPath
-                    ? styles.fileBtnActive
-                    : styles.fileBtnIdle,
-                )}
-                key={f.rawPath}
-                onClick={() => setSelectedConflictPath(f.rawPath)}
-                type="button"
-              >
-                <div className="text-[12.5px] font-medium gg-mono truncate">
-                  {f.filePath}
-                </div>
-              </button>
-            ))
+            conflictedFiles.map((f) => {
+              const isSelected = selectedConflictPath === f.rawPath;
+              return (
+                <button
+                  aria-pressed={isSelected}
+                  className={cn(
+                    styles.fileBtn,
+                    isSelected ? styles.fileBtnActive : styles.fileBtnIdle,
+                  )}
+                  key={f.rawPath}
+                  onClick={() => setSelectedConflictPath(f.rawPath)}
+                  type="button"
+                >
+                  <div className="text-[12.5px] font-medium gg-mono truncate">
+                    {f.filePath}
+                  </div>
+                </button>
+              );
+            })
           )}
         </div>
 
@@ -114,17 +120,41 @@ export function ConflictResolverPage({ snapshot }: IConflictResolverPageProps) {
         )}
       </section>
 
-      <section className={styles.pickerColumn}>
-        {detailsQuery.data ? (
+      <section aria-label="Conflict comparison" className={styles.pickerColumn}>
+        {detailsQuery.isLoading ? (
+          <div aria-busy="true" className="space-y-3" role="status">
+            <div className="h-5 w-48 rounded-full gg-skeleton" />
+            <div className={styles.sideBySideGrid}>
+              <div className="h-36 rounded-2xl gg-skeleton" />
+              <div className="h-36 rounded-2xl gg-skeleton" />
+            </div>
+          </div>
+        ) : detailsQuery.isError ? (
+          <div
+            className="flex-1 flex flex-col items-center justify-center gap-3 text-center"
+            role="alert"
+          >
+            <p className="text-[13px] text-[var(--gg-ink-secondary)]">
+              Could not load conflict details for {selectedConflictPath}.
+            </p>
+            <PillButton
+              onClick={() => void detailsQuery.refetch()}
+              size="xs"
+            >
+              <RefreshCwIcon className="h-3 w-3" />
+              Retry
+            </PillButton>
+          </div>
+        ) : detailsQuery.data ? (
           <>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <div className="text-[13.5px] font-semibold gg-mono text-[var(--gg-ink)]">
+                <h3 className="text-[13.5px] font-semibold gg-mono text-[var(--gg-ink)]">
                   {detailsQuery.data.filePath}
-                </div>
-                <div className="text-[11.5px] text-[var(--gg-ink-muted)]">
+                </h3>
+                <p className="text-[11.5px] text-[var(--gg-ink-muted)]">
                   {detailsQuery.data.conflictCount} conflict block(s)
-                </div>
+                </p>
               </div>
               <div className="flex items-center gap-1.5">
                 <PillButton

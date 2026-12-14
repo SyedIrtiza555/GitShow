@@ -233,6 +233,7 @@ interface IWailsAppBindings {
   OpenInExplorer(repoRoot: string, relOrAbsPath: string): Promise<IActionResult>;
   OpenInTerminal(repoRoot: string, relOrAbsPath: string): Promise<IActionResult>;
   OpenInVSCode(repoRoot: string, relOrAbsPath: string): Promise<IActionResult>;
+  BootstrapVSCode(repoRoot: string): Promise<IActionResult>;
 }
 
 interface IWailsRuntime {
@@ -252,6 +253,28 @@ declare global {
 
 function getApp(): IWailsAppBindings | null {
   return window.go?.main?.App ?? null;
+}
+
+function withIpcTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  label: string,
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`${label} timed out after ${timeoutMs}ms`));
+    }, timeoutMs);
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
 }
 
 const DEFAULT_SETTINGS: IAppSettings = {
@@ -306,7 +329,7 @@ export const gitClient = {
         settings: DEFAULT_SETTINGS,
       };
     }
-    return app.GetStartupPayload();
+    return withIpcTimeout(app.GetStartupPayload(), 6_000, "Startup payload");
   },
 
   async pickRepositoryFolder(): Promise<string> {
@@ -314,7 +337,9 @@ export const gitClient = {
   },
 
   async getSettings(): Promise<IAppSettings> {
-    return (await getApp()?.GetSettings()) ?? DEFAULT_SETTINGS;
+    const app = getApp();
+    if (!app) return DEFAULT_SETTINGS;
+    return withIpcTimeout(app.GetSettings(), 5_000, "Load settings");
   },
 
   async setCommitDepth(depth: number): Promise<IAppSettings> {
@@ -363,6 +388,22 @@ export const gitClient = {
     }
   },
 
+  async openExternalUrl(targetUrl: string): Promise<IActionResult> {
+    const clean = targetUrl.trim();
+    if (!/^https?:\/\//i.test(clean)) {
+      return { ok: false, message: "Invalid URL.", command: "" };
+    }
+    const app = getApp();
+    if (app) {
+      return app.OpenExternalURL(clean);
+    }
+    if (typeof window !== "undefined") {
+      window.open(clean, "_blank", "noopener,noreferrer");
+      return { ok: true, message: "Opened in browser.", command: "" };
+    }
+    return DEMO_GUARD_RESULT;
+  },
+
   async openRepository(
     folderPath: string,
     depthLimit: number,
@@ -372,7 +413,11 @@ export const gitClient = {
     }
     const app = getApp();
     if (!app) return DEMO_GITFLOW_SNAPSHOT;
-    return app.OpenRepository(folderPath, depthLimit);
+    return withIpcTimeout(
+      app.OpenRepository(folderPath, depthLimit),
+      15_000,
+      "Open repository",
+    );
   },
 
   async refreshRepository(
@@ -384,7 +429,11 @@ export const gitClient = {
     }
     const app = getApp();
     if (!app) return DEMO_GITFLOW_SNAPSHOT;
-    return app.RefreshRepository(repoPath, depthLimit);
+    return withIpcTimeout(
+      app.RefreshRepository(repoPath, depthLimit),
+      15_000,
+      "Refresh repository",
+    );
   },
 
   async initializeRepository(folderPath: string): Promise<IActionResult> {
@@ -398,7 +447,11 @@ export const gitClient = {
     if (repoPath === DEMO_REPO_PATH || !getApp()) {
       return getDemoCommitDetails(commitHash);
     }
-    return getApp()!.GetCommitDetails(repoPath, commitHash);
+    return withIpcTimeout(
+      getApp()!.GetCommitDetails(repoPath, commitHash),
+      10_000,
+      "Commit details",
+    );
   },
 
   async getCommitDiff(
@@ -409,7 +462,11 @@ export const gitClient = {
     if (repoPath === DEMO_REPO_PATH || !getApp()) {
       return getDemoCommitDiff(commitHash);
     }
-    return getApp()!.GetCommitDiff(repoPath, commitHash, maxLines);
+    return withIpcTimeout(
+      getApp()!.GetCommitDiff(repoPath, commitHash, maxLines),
+      12_000,
+      "Commit diff",
+    );
   },
 
   async getStashDiff(
@@ -420,7 +477,11 @@ export const gitClient = {
     if (repoPath === DEMO_REPO_PATH || !getApp()) {
       return getDemoCommitDiff(selector);
     }
-    return getApp()!.GetStashDiff(repoPath, selector, maxLines);
+    return withIpcTimeout(
+      getApp()!.GetStashDiff(repoPath, selector, maxLines),
+      12_000,
+      "Stash diff",
+    );
   },
 
   async getHeadCommitMessage(repoPath: string): Promise<string> {
@@ -867,6 +928,12 @@ export const gitClient = {
     if (tool === "explorer") return app.OpenInExplorer(repoRoot, relOrAbsPath);
     if (tool === "terminal") return app.OpenInTerminal(repoRoot, relOrAbsPath);
     return app.OpenInVSCode(repoRoot, relOrAbsPath);
+  },
+
+  async bootstrapVSCode(repoRoot: string): Promise<IActionResult> {
+    const app = getApp();
+    if (!app || repoRoot === DEMO_REPO_PATH) return DEMO_GUARD_RESULT;
+    return app.BootstrapVSCode(repoRoot);
   },
 
   onCommandLogged(cb: (entry: ICommandLogEntry) => void): () => void {

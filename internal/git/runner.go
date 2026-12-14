@@ -39,6 +39,7 @@ type Runner struct {
 	gitExecutable string
 	mu            sync.RWMutex
 	onExecuted    func(models.CommandLogEntry)
+	onProgress    func(ProgressInfo)
 }
 
 func NewRunner() *Runner {

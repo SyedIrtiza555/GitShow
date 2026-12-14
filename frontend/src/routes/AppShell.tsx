@@ -1,6 +1,9 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useRef } from "react";
+import { AlertTriangleIcon, FolderOpenIcon, RefreshCwIcon } from "lucide-react";
 import { gitClient } from "@/shared/api-client/gitClient";
-import { ToastStack } from "@/shared/components/GlassPrimitives";
+import { switchActiveRepositoryWithCache } from "@/shared/cache/hydrateUiStores";
+import { normalizeRepoKey } from "@/shared/cache/stateCache";
+import { PillButton, ToastStack } from "@/shared/components/GlassPrimitives";
 import { useGlobalShortcuts } from "@/shared/hooks/useGlobalShortcuts";
 import { useWorkspaceUiStore } from "@/shared/store/workspace.store";
 import {
@@ -18,7 +21,6 @@ import {
 import {
   GraphCanvasPage,
   InteractiveRebaseModal,
-  useGraphUiStore,
 } from "@/modules/graph";
 import { BlameModal, CommitCenterPeekModal } from "@/modules/inspector";
 import { ChangesWorkspacePage } from "@/modules/staging";
@@ -29,41 +31,55 @@ import {
   StashesShelfPage,
   useAutomationUiStore,
 } from "@/modules/automation";
+import { BuffMapWorkspacePage } from "@/modules/buffmap";
+import { AgentsWorkspacePage } from "@/modules/agents";
+import { PackagesWorkspacePage } from "@/modules/packages";
+import { SystemVaultPage } from "@/modules/vault";
+import { AssistantDrawer } from "@/modules/assistant";
 import { appShellStyles as styles } from "./app-shell.styles";
 
-function WorkspaceSkeleton() {
+function WorkspaceSkeleton({
+  repoPath,
+  onCancel,
+}: {
+  repoPath: string;
+  onCancel: () => void;
+}) {
   return (
     <div className={styles.skeletonWrap} role="status">
+      <div className="w-10 shrink-0 bg-[var(--gg-canvas)] border-r border-[var(--gg-hairline)] py-2 flex flex-col items-center gap-1.5">
+        {[1, 2, 3, 4, 5].map((n) => (
+          <div className="h-7 w-7 rounded-md gg-skeleton" key={n} />
+        ))}
+      </div>
       <div className={styles.skeletonSidebar}>
-        <div className="grid grid-cols-2 gap-2">
-          <div className="h-16 rounded-2xl gg-skeleton" />
-          <div className="h-16 rounded-2xl gg-skeleton" />
-        </div>
-        <div className="h-8 rounded-full gg-skeleton" />
-        <div className="space-y-2 mt-2">
-          {[1, 2, 3, 4, 5].map((i) => (
-            <div className="h-10 rounded-2xl gg-skeleton" key={i} />
+        <div className="h-7 rounded-md gg-skeleton" />
+        <div className="space-y-1.5 mt-1">
+          {[1, 2, 3, 4, 5, 6].map((i) => (
+            <div className="h-7 rounded-md gg-skeleton" key={i} />
           ))}
         </div>
       </div>
 
       <div className={styles.skeletonCanvas}>
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-6">
-            {[1, 2, 3, 4, 5].map((col) => (
-              <div className="h-4 w-24 rounded-full gg-skeleton" key={col} />
-            ))}
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="h-7 w-28 rounded-full gg-skeleton shrink-0" />
+            {repoPath && (
+              <span className="text-[11.5px] text-[var(--gg-ink-muted)] gg-mono truncate">
+                Opening {repoPath}…
+              </span>
+            )}
           </div>
-          <div className="h-7 w-48 rounded-full gg-skeleton" />
+          {repoPath && (
+            <PillButton onClick={onCancel} size="xs">
+              Switch Repository
+            </PillButton>
+          )}
         </div>
-        <div className="flex-1 grid grid-cols-5 gap-6 pt-4">
-          {[1, 2, 3, 4, 5].map((lane) => (
-            <div className="flex flex-col items-center gap-10" key={lane}>
-              <div className="h-5 w-5 rounded-full gg-skeleton" />
-              <div className="h-12 w-32 rounded-2xl gg-skeleton" />
-              <div className="h-5 w-5 rounded-full gg-skeleton" />
-              <div className="h-5 w-5 rounded-full gg-skeleton" />
-            </div>
+        <div className="flex-1 flex flex-col gap-2 pt-1">
+          {[1, 2, 3, 4, 5, 6, 7, 8].map((row) => (
+            <div className="h-9 w-full rounded-2xl gg-skeleton" key={row} />
           ))}
         </div>
       </div>
@@ -72,6 +88,7 @@ function WorkspaceSkeleton() {
 }
 
 export function AppShell() {
+  const activeWorkspace = useWorkspaceUiStore((s) => s.activeWorkspace);
   const activeRepoPath = useWorkspaceUiStore((s) => s.activeRepoPath);
   const candidatePath = useWorkspaceUiStore((s) => s.candidatePath);
   const commitDepth = useWorkspaceUiStore((s) => s.commitDepth);
@@ -79,7 +96,6 @@ export function AppShell() {
   const isSidebarOpen = useWorkspaceUiStore((s) => s.isSidebarOpen);
   const isZenMode = useWorkspaceUiStore((s) => s.isZenMode);
 
-  const setActiveRepoPath = useWorkspaceUiStore((s) => s.setActiveRepoPath);
   const setCandidatePath = useWorkspaceUiStore((s) => s.setCandidatePath);
   const setCommitDepth = useWorkspaceUiStore((s) => s.setCommitDepth);
   const setThemeMode = useWorkspaceUiStore((s) => s.setThemeMode);
@@ -88,7 +104,6 @@ export function AppShell() {
   );
   const setActiveDock = useWorkspaceUiStore((s) => s.setActiveDock);
 
-  const setDisplayMode = useGraphUiStore((s) => s.setDisplayMode);
   const appendCommandLog = useAutomationUiStore((s) => s.appendCommandLog);
   const appendScriptLine = useAutomationUiStore((s) => s.appendScriptLine);
   const setScriptStatus = useAutomationUiStore((s) => s.setScriptStatus);
@@ -98,26 +113,47 @@ export function AppShell() {
   const snapshotQuery = useRepoSnapshot(activeRepoPath, commitDepth);
   const mut = useGitRepoMutations(activeRepoPath);
 
+  const reconciledStartupRef = useRef(false);
+  const userSwitchedRepoRef = useRef(false);
+
   useEffect(() => {
-    if (!startupQuery.data) return;
+    if (!startupQuery.data || reconciledStartupRef.current) return;
     const { initialRepoPath, candidatePath: cand, settings } = startupQuery.data;
-    setCandidatePath(cand);
-    setCommitDepth(settings.commitDepthLimit || 50);
-    setThemeMode(settings.themeMode || "light");
-    setAnimationsEnabled(settings.animationsEnabled ?? true);
-    setDisplayMode(settings.defaultGraphMode || "swimlane");
-    if (initialRepoPath && !activeRepoPath) {
-      setActiveRepoPath(initialRepoPath);
+    if (cand) {
+      setCandidatePath(cand);
+    }
+
+    const isFreshBackendPayload = startupQuery.dataUpdatedAt > 1_000;
+    if (isFreshBackendPayload) {
+      reconciledStartupRef.current = true;
+      setCommitDepth(settings.commitDepthLimit || 50);
+      setThemeMode(settings.themeMode || "light");
+      setAnimationsEnabled(settings.animationsEnabled ?? true);
+
+      const isExplicitCliOverride =
+        Boolean(initialRepoPath) &&
+        Boolean(settings.lastOpenedRepository) &&
+        normalizeRepoKey(initialRepoPath) !==
+          normalizeRepoKey(settings.lastOpenedRepository);
+
+      if (
+        initialRepoPath &&
+        !userSwitchedRepoRef.current &&
+        (!activeRepoPath || isExplicitCliOverride)
+      ) {
+        switchActiveRepositoryWithCache(initialRepoPath);
+      }
+    } else if (initialRepoPath && !activeRepoPath) {
+      switchActiveRepositoryWithCache(initialRepoPath);
     }
   }, [
     startupQuery.data,
+    startupQuery.dataUpdatedAt,
     activeRepoPath,
-    setActiveRepoPath,
     setCandidatePath,
     setCommitDepth,
     setThemeMode,
     setAnimationsEnabled,
-    setDisplayMode,
   ]);
 
   useEffect(() => {
@@ -135,22 +171,50 @@ export function AppShell() {
 
   const snapshot = snapshotQuery.data ?? null;
 
+  const conflictTrackingRef = useRef<{ repoKey: string; count: number }>({
+    repoKey: "",
+    count: 0,
+  });
+
   useEffect(() => {
-    if (snapshot && snapshot.workspace.conflictedCount > 0) {
+    if (!snapshot) return;
+    const repoKey = normalizeRepoKey(snapshot.repoPath);
+    const nextCount = snapshot.workspace.conflictedCount;
+    const prev = conflictTrackingRef.current;
+    const isRepoSwitch = prev.repoKey !== repoKey;
+
+    conflictTrackingRef.current = { repoKey, count: nextCount };
+
+    if (nextCount > 0 && (isRepoSwitch || prev.count === 0)) {
       setActiveDock("conflicts");
+    } else if (
+      nextCount === 0 &&
+      activeDock === "conflicts" &&
+      !snapshot.operation.active
+    ) {
+      setActiveDock("graph");
     }
-  }, [snapshot?.workspace.conflictedCount, snapshot, setActiveDock]);
+  }, [
+    snapshot?.repoPath,
+    snapshot?.workspace.conflictedCount,
+    snapshot?.operation.active,
+    snapshot,
+    activeDock,
+    setActiveDock,
+  ]);
 
   const handlePickFolder = async () => {
     const picked = await gitClient.pickRepositoryFolder();
     if (picked) {
-      setActiveRepoPath(picked);
+      userSwitchedRepoRef.current = true;
+      switchActiveRepositoryWithCache(picked);
       void settingsQuery.refetch();
     }
   };
 
   const handleSelectRepo = (path: string) => {
-    setActiveRepoPath(path);
+    userSwitchedRepoRef.current = true;
+    switchActiveRepositoryWithCache(path);
     void settingsQuery.refetch();
   };
 
@@ -169,7 +233,14 @@ export function AppShell() {
     snapshot?.branches.find((b) => b.isCurrentHead) ?? null;
 
   const isInitialLoading =
-    startupQuery.isLoading || (Boolean(activeRepoPath) && snapshotQuery.isLoading);
+    !snapshot &&
+    (startupQuery.isLoading ||
+      (Boolean(activeRepoPath) && snapshotQuery.isLoading));
+
+  const loadErrorMessage =
+    snapshotQuery.error instanceof Error
+      ? snapshotQuery.error.message
+      : "Could not open this Git repository.";
 
   return (
     <div className={isZenMode && snapshot ? styles.frameZen : styles.frame}>
@@ -190,22 +261,72 @@ export function AppShell() {
         />
       )}
 
-      {isInitialLoading ? (
-        <WorkspaceSkeleton />
-      ) : !snapshot ? (
-        <WelcomeScreen
-          candidatePath={candidatePath}
-          onPickFolder={() => void handlePickFolder()}
-          onSelectRepo={handleSelectRepo}
-          recentRepos={recentRepos}
-        />
-      ) : (
-        <>
-          <div
-            className={
-              isZenMode ? styles.workspaceBodyZen : styles.workspaceBody
-            }
-          >
+      <div
+        className={
+          isZenMode && activeWorkspace === "code" && snapshot
+            ? styles.workspaceBodyZen
+            : styles.workspaceBody
+        }
+      >
+        {!(isZenMode && activeWorkspace === "code" && snapshot) && (
+          <FloatingPillDock snapshot={snapshot} />
+        )}
+
+        {activeWorkspace === "specs" ? (
+          <BuffMapWorkspacePage
+            onPickFolder={() => void handlePickFolder()}
+            repoPath={activeRepoPath}
+          />
+        ) : activeWorkspace === "agents" ? (
+          <AgentsWorkspacePage />
+        ) : activeWorkspace === "runtime" ? (
+          <PackagesWorkspacePage />
+        ) : activeWorkspace === "vault" ? (
+          <SystemVaultPage />
+        ) : isInitialLoading ? (
+          <WorkspaceSkeleton
+            onCancel={() => handleSelectRepo("")}
+            repoPath={activeRepoPath}
+          />
+        ) : !snapshot && activeRepoPath && snapshotQuery.isError ? (
+          <main className={styles.errorCard} role="alert">
+            <div className="h-11 w-11 rounded-2xl bg-red-500/12 text-red-500 flex items-center justify-center">
+              <AlertTriangleIcon className="h-5 w-5" />
+            </div>
+            <div className="max-w-md space-y-1">
+              <h2 className="text-[16px] font-semibold text-[var(--gg-ink)]">
+                Unable to Open Repository
+              </h2>
+              <p className="text-[12.5px] text-[var(--gg-ink-secondary)] break-all">
+                {loadErrorMessage}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              <PillButton
+                onClick={() => void snapshotQuery.refetch()}
+                variant="primary"
+              >
+                <RefreshCwIcon className="h-3.5 w-3.5" />
+                Retry
+              </PillButton>
+              <PillButton onClick={() => void handlePickFolder()}>
+                <FolderOpenIcon className="h-3.5 w-3.5" />
+                Choose Folder…
+              </PillButton>
+              <PillButton onClick={() => handleSelectRepo("")} variant="ghost">
+                Back to Welcome
+              </PillButton>
+            </div>
+          </main>
+        ) : !snapshot ? (
+          <WelcomeScreen
+            candidatePath={candidatePath}
+            onPickFolder={() => void handlePickFolder()}
+            onSelectRepo={handleSelectRepo}
+            recentRepos={recentRepos}
+          />
+        ) : (
+          <>
             {isSidebarOpen && !isZenMode && (
               <BranchSidebarCard
                 onCheckout={(b) => mut.checkout.mutate(b)}
@@ -237,13 +358,15 @@ export function AppShell() {
             {activeDock === "console" && (
               <ConsoleRunnerPage snapshot={snapshot} />
             )}
-          </div>
+          </>
+        )}
 
-          {!isZenMode && <FloatingPillDock snapshot={snapshot} />}
+        <AssistantDrawer />
+      </div>
 
-          {/* Persistent Darkened Center-Peek Commit & Smart Per-File Unified Diff Modal */}
-          <CommitCenterPeekModal snapshot={snapshot} />
-        </>
+      {/* Persistent Darkened Center-Peek Commit & Smart Per-File Unified Diff Modal */}
+      {activeWorkspace === "code" && snapshot && (
+        <CommitCenterPeekModal snapshot={snapshot} />
       )}
 
       <GitActionModals onOpenRepo={handleSelectRepo} snapshot={snapshot} />

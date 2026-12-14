@@ -7,3 +7,9 @@ export {
   useAutomationUiStore,
   type IAutomationUiState,
 } from "./stores/automation.store";
+export {
+  parseAnsiLine,
+  stripAnsi,
+  type IAnsiSpan,
+  type IParsedTerminalLine,
+} from "./utils/ansiParser";

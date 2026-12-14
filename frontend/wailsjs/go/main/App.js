@@ -18,12 +18,32 @@ export function ApplyLinePatch(arg1, arg2, arg3, arg4, arg5) {
   return window['go']['main']['App']['ApplyLinePatch'](arg1, arg2, arg3, arg4, arg5);
 }
 
+export function BootstrapVSCode(arg1) {
+  return window['go']['main']['App']['BootstrapVSCode'](arg1);
+}
+
+export function BuildBuffContextPack(arg1, arg2) {
+  return window['go']['main']['App']['BuildBuffContextPack'](arg1, arg2);
+}
+
+export function CancelAssistantTurn() {
+  return window['go']['main']['App']['CancelAssistantTurn']();
+}
+
+export function CancelPackageAction() {
+  return window['go']['main']['App']['CancelPackageAction']();
+}
+
 export function Checkout(arg1, arg2) {
   return window['go']['main']['App']['Checkout'](arg1, arg2);
 }
 
 export function CherryPick(arg1, arg2, arg3) {
   return window['go']['main']['App']['CherryPick'](arg1, arg2, arg3);
+}
+
+export function CollectAgentContextBundle(arg1, arg2) {
+  return window['go']['main']['App']['CollectAgentContextBundle'](arg1, arg2);
 }
 
 export function CommitStaged(arg1, arg2, arg3) {
@@ -74,8 +94,16 @@ export function FetchAndPrune(arg1) {
   return window['go']['main']['App']['FetchAndPrune'](arg1);
 }
 
+export function FetchAssistantModels() {
+  return window['go']['main']['App']['FetchAssistantModels']();
+}
+
 export function ForcePushWithLease(arg1) {
   return window['go']['main']['App']['ForcePushWithLease'](arg1);
+}
+
+export function GetAssistantConfig() {
+  return window['go']['main']['App']['GetAssistantConfig']();
 }
 
 export function GetCommitDetails(arg1, arg2) {
@@ -98,8 +126,16 @@ export function GetFileHistoryHashes(arg1, arg2) {
   return window['go']['main']['App']['GetFileHistoryHashes'](arg1, arg2);
 }
 
+export function GetGlobalBuffProfile() {
+  return window['go']['main']['App']['GetGlobalBuffProfile']();
+}
+
 export function GetHeadCommitMessage(arg1) {
   return window['go']['main']['App']['GetHeadCommitMessage'](arg1);
+}
+
+export function GetPackageState(arg1) {
+  return window['go']['main']['App']['GetPackageState'](arg1);
 }
 
 export function GetSettings() {
@@ -116,6 +152,10 @@ export function GetStashDiff(arg1, arg2, arg3) {
 
 export function GetWorkingFileDiff(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['GetWorkingFileDiff'](arg1, arg2, arg3, arg4);
+}
+
+export function InitBuffWorkspace(arg1, arg2, arg3) {
+  return window['go']['main']['App']['InitBuffWorkspace'](arg1, arg2, arg3);
 }
 
 export function InitializeRepository(arg1) {
@@ -182,12 +222,20 @@ export function PushTag(arg1, arg2) {
   return window['go']['main']['App']['PushTag'](arg1, arg2);
 }
 
+export function ReadAgentSpecFile(arg1) {
+  return window['go']['main']['App']['ReadAgentSpecFile'](arg1);
+}
+
 export function RebaseOnto(arg1, arg2) {
   return window['go']['main']['App']['RebaseOnto'](arg1, arg2);
 }
 
 export function RefreshRepository(arg1, arg2) {
   return window['go']['main']['App']['RefreshRepository'](arg1, arg2);
+}
+
+export function RefreshSystemPath() {
+  return window['go']['main']['App']['RefreshSystemPath']();
 }
 
 export function RemoveRecentRepository(arg1) {
@@ -206,16 +254,64 @@ export function ResetBranch(arg1, arg2, arg3) {
   return window['go']['main']['App']['ResetBranch'](arg1, arg2, arg3);
 }
 
+export function ResetPackageSettings() {
+  return window['go']['main']['App']['ResetPackageSettings']();
+}
+
 export function ResolveConflictFile(arg1, arg2, arg3) {
   return window['go']['main']['App']['ResolveConflictFile'](arg1, arg2, arg3);
+}
+
+export function RestorePackageBackup(arg1) {
+  return window['go']['main']['App']['RestorePackageBackup'](arg1);
 }
 
 export function RevertCommit(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['RevertCommit'](arg1, arg2, arg3, arg4);
 }
 
+export function RunAssistantTurn(arg1) {
+  return window['go']['main']['App']['RunAssistantTurn'](arg1);
+}
+
+export function RunPackageAction(arg1) {
+  return window['go']['main']['App']['RunPackageAction'](arg1);
+}
+
+export function RunPathDoctor() {
+  return window['go']['main']['App']['RunPathDoctor']();
+}
+
 export function RunRepoScript(arg1, arg2) {
   return window['go']['main']['App']['RunRepoScript'](arg1, arg2);
+}
+
+export function SaveAssistantConfig(arg1) {
+  return window['go']['main']['App']['SaveAssistantConfig'](arg1);
+}
+
+export function SaveBuffWorkspaceFile(arg1, arg2, arg3) {
+  return window['go']['main']['App']['SaveBuffWorkspaceFile'](arg1, arg2, arg3);
+}
+
+export function SaveGlobalBuffProfile(arg1, arg2) {
+  return window['go']['main']['App']['SaveGlobalBuffProfile'](arg1, arg2);
+}
+
+export function SavePackageSettings(arg1) {
+  return window['go']['main']['App']['SavePackageSettings'](arg1);
+}
+
+export function ScanAgents() {
+  return window['go']['main']['App']['ScanAgents']();
+}
+
+export function ScanBuffWorkspace(arg1) {
+  return window['go']['main']['App']['ScanBuffWorkspace'](arg1);
+}
+
+export function SearchPackages(arg1, arg2) {
+  return window['go']['main']['App']['SearchPackages'](arg1, arg2);
 }
 
 export function SetAnimationsEnabled(arg1) {
@@ -266,6 +362,14 @@ export function StopRepoScript() {
   return window['go']['main']['App']['StopRepoScript']();
 }
 
+export function SyncSkillJunction(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['SyncSkillJunction'](arg1, arg2, arg3, arg4);
+}
+
+export function ToggleAgentSpecItem(arg1) {
+  return window['go']['main']['App']['ToggleAgentSpecItem'](arg1);
+}
+
 export function UnstageAll(arg1) {
   return window['go']['main']['App']['UnstageAll'](arg1);
 }
@@ -288,4 +392,8 @@ export function WindowMinimise() {
 
 export function WindowToggleMaximise() {
   return window['go']['main']['App']['WindowToggleMaximise']();
+}
+
+export function WriteAgentSpecFile(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['WriteAgentSpecFile'](arg1, arg2, arg3, arg4);
 }

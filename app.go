@@ -8,22 +8,30 @@ import (
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
+	"gitgraph/internal/agents"
+	"gitgraph/internal/assistant"
+	"gitgraph/internal/buffmap"
 	"gitgraph/internal/git"
 	"gitgraph/internal/graph"
 	"gitgraph/internal/models"
 	"gitgraph/internal/osopen"
+	"gitgraph/internal/packages"
 	"gitgraph/internal/scripts"
 	"gitgraph/internal/store"
 )
 
 type App struct {
-	ctx            context.Context
-	cliArgs        []string
-	store          *store.LocalStore
-	gitRunner      *git.Runner
-	repoService    *git.Service
-	scriptDetector *scripts.Detector
-	scriptRunner   *scripts.Runner
+	ctx              context.Context
+	cliArgs          []string
+	store            *store.LocalStore
+	gitRunner        *git.Runner
+	repoService      *git.Service
+	scriptDetector   *scripts.Detector
+	scriptRunner     *scripts.Runner
+	packageService   *packages.Service
+	agentService     *agents.Service
+	buffService      *buffmap.Service
+	assistantService *assistant.Service
 }
 
 func NewApp(cliArgs []string) *App {
@@ -33,14 +41,22 @@ func NewApp(cliArgs []string) *App {
 	repoService := git.NewService(gitRunner, layoutEngine)
 	scriptDetector := scripts.NewDetector()
 	scriptRunner := scripts.NewRunner()
+	packageService := packages.NewService(localStore.DataDirectory)
+	agentService := agents.NewService(localStore.DataDirectory, "")
+	buffService := buffmap.NewService("")
+	assistantService := assistant.NewService(localStore.DataDirectory, "", buffService)
 
 	return &App{
-		cliArgs:        cliArgs,
-		store:          localStore,
-		gitRunner:      gitRunner,
-		repoService:    repoService,
-		scriptDetector: scriptDetector,
-		scriptRunner:   scriptRunner,
+		cliArgs:          cliArgs,
+		store:            localStore,
+		gitRunner:        gitRunner,
+		repoService:      repoService,
+		scriptDetector:   scriptDetector,
+		scriptRunner:     scriptRunner,
+		packageService:   packageService,
+		agentService:     agentService,
+		buffService:      buffService,
+		assistantService: assistantService,
 	}
 }
 
@@ -65,10 +81,24 @@ func (a *App) startup(ctx context.Context) {
 			}
 		},
 	)
+
+	a.packageService.SetOutputListener(func(chunk string) {
+		if a.ctx != nil {
+			runtime.EventsEmit(a.ctx, "package:output", chunk)
+		}
+	})
+
+	a.assistantService.SetStageListener(func(ev assistant.SwarmStageEvent) {
+		if a.ctx != nil {
+			runtime.EventsEmit(a.ctx, "assistant:stage", ev)
+		}
+	})
 }
 
 func (a *App) shutdown(_ context.Context) {
 	a.scriptRunner.StopActive()
+	a.packageService.CancelAction()
+	a.assistantService.CancelTurn()
 }
 
 func (a *App) reqCtx() context.Context {
@@ -500,4 +530,120 @@ func (a *App) OpenInTerminal(repoRoot, relOrAbsPath string) models.ActionResult 
 
 func (a *App) OpenInVSCode(repoRoot, relOrAbsPath string) models.ActionResult {
 	return osopen.OpenInVSCode(repoRoot, relOrAbsPath)
+}
+
+func (a *App) BootstrapVSCode(repoRoot string) models.ActionResult {
+	return osopen.BootstrapVSCode(repoRoot)
+}
+
+// --- Use Case 4: Machine & Runtime (Package Manager + PATH Doctor) ---
+
+func (a *App) GetPackageState(rescan bool) (*packages.PackageSnapshot, error) {
+	return a.packageService.GetState(rescan)
+}
+
+func (a *App) SavePackageSettings(next packages.PackageSettings) (*packages.PackageSnapshot, error) {
+	return a.packageService.SaveSettings(next)
+}
+
+func (a *App) ResetPackageSettings() (*packages.PackageSnapshot, error) {
+	return a.packageService.ResetSettings()
+}
+
+func (a *App) RestorePackageBackup(backupName string) (*packages.PackageSnapshot, error) {
+	return a.packageService.RestoreBackup(backupName)
+}
+
+func (a *App) RefreshSystemPath() (*packages.PackageSnapshot, error) {
+	return a.packageService.RefreshPath()
+}
+
+func (a *App) RunPackageAction(req packages.ActionRequest) (*packages.ActionResult, error) {
+	return a.packageService.RunAction(req)
+}
+
+func (a *App) CancelPackageAction() bool {
+	return a.packageService.CancelAction()
+}
+
+func (a *App) RunPathDoctor() (*packages.DoctorReport, error) {
+	return a.packageService.RunDoctor()
+}
+
+func (a *App) SearchPackages(query, manager string) ([]packages.PackageItem, error) {
+	return a.packageService.SearchPackages(query, manager)
+}
+
+// --- Use Case 3: AI Harnesses (Agent Atlas + Zero-Token Junction Sync) ---
+
+func (a *App) ScanAgents() ([]agents.AgentProfile, error) {
+	return a.agentService.ScanAgents()
+}
+
+func (a *App) ReadAgentSpecFile(path string) (string, error) {
+	return a.agentService.ReadSpecFile(path)
+}
+
+func (a *App) WriteAgentSpecFile(path, content string, createBackup, allowProtected bool) (string, error) {
+	return a.agentService.WriteSpecFile(path, content, createBackup, allowProtected)
+}
+
+func (a *App) ToggleAgentSpecItem(path string) (string, error) {
+	return a.agentService.ToggleSpecItem(path)
+}
+
+func (a *App) SyncSkillJunction(sourcePath, skillName string, targetAgentIDs []string, dryRun bool) (*agents.JunctionSyncResult, error) {
+	return a.agentService.SyncSkillJunction(sourcePath, skillName, targetAgentIDs, dryRun)
+}
+
+func (a *App) CollectAgentContextBundle(agentID string, maxCharsPerFile int) (string, error) {
+	return a.agentService.CollectAgentContextBundle(agentID, maxCharsPerFile)
+}
+
+// --- Use Case 2: Context & Specs (Buff Low-Token Map & Context Packer) ---
+
+func (a *App) ScanBuffWorkspace(repoPath string) (*buffmap.BuffWorkspaceDetail, error) {
+	return a.buffService.ScanWorkspace(repoPath)
+}
+
+func (a *App) InitBuffWorkspace(repoPath, projectName, goal string) (*buffmap.BuffWorkspaceDetail, error) {
+	return a.buffService.InitWorkspace(repoPath, projectName, goal)
+}
+
+func (a *App) SaveBuffWorkspaceFile(repoPath, relPath, content string) (string, error) {
+	return a.buffService.SaveBuffFile(repoPath, relPath, content)
+}
+
+func (a *App) BuildBuffContextPack(repoPath, specID string) (string, error) {
+	return a.buffService.BuildChunkContextPack(repoPath, specID)
+}
+
+func (a *App) GetGlobalBuffProfile() (*buffmap.GlobalBuffProfile, error) {
+	return a.buffService.GetGlobalProfile()
+}
+
+func (a *App) SaveGlobalBuffProfile(fileName, content string) (string, error) {
+	return a.buffService.SaveGlobalProfile(fileName, content)
+}
+
+// --- Phase 2: Buff-Native Deep-Analyzer & Diversified Swarm Planner ---
+
+func (a *App) GetAssistantConfig() assistant.ProviderConfig {
+	return a.assistantService.GetConfig()
+}
+
+func (a *App) SaveAssistantConfig(next assistant.ProviderConfig) (assistant.ProviderConfig, error) {
+	return a.assistantService.SaveConfig(next)
+}
+
+func (a *App) FetchAssistantModels() ([]assistant.ModelOption, error) {
+	return a.assistantService.FetchModels()
+}
+
+func (a *App) RunAssistantTurn(req assistant.TurnRequest) (*assistant.TurnResponse, error) {
+	return a.assistantService.RunTurn(req)
+}
+
+func (a *App) CancelAssistantTurn() bool {
+	return a.assistantService.CancelTurn()
 }

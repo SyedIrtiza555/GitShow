@@ -27,6 +27,40 @@ export function useGlobalShortcuts(onRefresh: () => void) {
         return;
       }
 
+      if (isMod && e.key.toLowerCase() === "j") {
+        e.preventDefault();
+        state.toggleAssistant();
+        return;
+      }
+
+      if (isMod && !e.altKey) {
+        if (e.key === "1") {
+          e.preventDefault();
+          state.setActiveWorkspace("code");
+          return;
+        }
+        if (e.key === "2") {
+          e.preventDefault();
+          state.setActiveWorkspace("specs");
+          return;
+        }
+        if (e.key === "3") {
+          e.preventDefault();
+          state.setActiveWorkspace("agents");
+          return;
+        }
+        if (e.key === "4") {
+          e.preventDefault();
+          state.setActiveWorkspace("runtime");
+          return;
+        }
+        if (e.key === "5") {
+          e.preventDefault();
+          state.setActiveWorkspace("vault");
+          return;
+        }
+      }
+
       if (isMod && e.key.toLowerCase() === "b") {
         e.preventDefault();
         state.toggleSidebar();
@@ -39,21 +73,27 @@ export function useGlobalShortcuts(onRefresh: () => void) {
         return;
       }
 
-      // Zoom keyboard shortcuts: Ctrl/Cmd + (+ / - / 0)
-      if (isMod && (e.key === "=" || e.key === "+")) {
-        e.preventDefault();
-        graphState.stepZoom(0.15);
-        return;
-      }
-      if (isMod && e.key === "-") {
-        e.preventDefault();
-        graphState.stepZoom(-0.15);
-        return;
-      }
-      if (isMod && e.key === "0") {
-        e.preventDefault();
-        graphState.resetZoom();
-        return;
+      if (e.altKey && !isMod && state.activeRepoPath) {
+        if (e.key === "1") {
+          e.preventDefault();
+          state.setActiveDock("graph");
+          return;
+        }
+        if (e.key === "2") {
+          e.preventDefault();
+          state.setActiveDock("changes");
+          return;
+        }
+        if (e.key === "3") {
+          e.preventDefault();
+          state.setActiveDock("stashes");
+          return;
+        }
+        if (e.key === "4") {
+          e.preventDefault();
+          state.setActiveDock("console");
+          return;
+        }
       }
 
       // Single-key 'z' toggles Zen Mode when not typing in an input
@@ -68,10 +108,14 @@ export function useGlobalShortcuts(onRefresh: () => void) {
           state.setCommandPaletteOpen(false);
         } else if (state.activeModal.kind !== "none") {
           state.closeModal();
+        } else if (state.isAssistantOpen) {
+          state.setAssistantOpen(false);
         } else if (state.isCenterPeekOpen) {
           state.closeCenterPeek();
-        } else if (graphState.isViewPopoverOpen) {
-          graphState.setViewPopoverOpen(false);
+        } else if (graphState.contextCommitHash) {
+          graphState.setContextCommitHash(null);
+        } else if (graphState.isBranchMenuOpen) {
+          graphState.setBranchMenuOpen(false);
         } else if (state.isQuickOrbOpen) {
           state.setQuickOrbOpen(false);
         } else if (state.isZenMode) {

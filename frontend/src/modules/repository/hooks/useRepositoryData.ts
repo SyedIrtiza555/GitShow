@@ -1,37 +1,105 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  type QueryClient,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { gitClient } from "@/shared/api-client/gitClient";
+import { normalizeRepoKey, stateCache } from "@/shared/cache/stateCache";
 import { useWorkspaceUiStore } from "@/shared/store/workspace.store";
-import type { IBranchHealthItem } from "@/shared/types/git.types";
+import type { IBranchHealthItem, IRepoSnapshot } from "@/shared/types/git.types";
 import { repoKeys } from "./repoKeys";
 
 export function useStartupPayload() {
+  const cached = stateCache.getStartupPayload();
   return useQuery({
     queryKey: repoKeys.startup(),
-    queryFn: () => gitClient.getStartupPayload(),
-    staleTime: Infinity,
+    queryFn: async () => {
+      const payload = await gitClient.getStartupPayload();
+      stateCache.setStartupPayload(payload);
+      return payload;
+    },
+    initialData: cached?.data,
+    // Force one background reconciliation on launch even when initialData is present
+    initialDataUpdatedAt: cached ? 1 : undefined,
+    staleTime: 60_000,
   });
 }
 
 export function useAppSettings() {
+  const cached = stateCache.getSettings();
   return useQuery({
     queryKey: repoKeys.settings(),
-    queryFn: () => gitClient.getSettings(),
+    queryFn: async () => {
+      const settings = await gitClient.getSettings();
+      stateCache.setSettings(settings);
+      return settings;
+    },
+    initialData: cached?.data,
+    initialDataUpdatedAt: cached ? 1 : undefined,
+    staleTime: 30_000,
   });
 }
 
 export function useRepoSnapshot(repoPath: string, depth: number) {
+  const exactCached = repoPath
+    ? stateCache.getRepoSnapshot(repoPath, depth)
+    : null;
+  const hasExactMatch = Boolean(exactCached && exactCached.depth === depth);
+
   return useQuery({
     queryKey: repoKeys.snapshot(repoPath, depth),
-    queryFn: () => gitClient.openRepository(repoPath, depth),
+    queryFn: async () => {
+      const snap = await gitClient.openRepository(repoPath, depth);
+      stateCache.setRepoSnapshot(repoPath, depth, snap);
+      return snap;
+    },
     enabled: Boolean(repoPath),
+    initialData: hasExactMatch ? exactCached?.snapshot : undefined,
+    // Mark cached disk snapshot slightly stale so UI paints in 0ms AND refreshes silently
+    initialDataUpdatedAt: hasExactMatch ? 1 : undefined,
+    placeholderData: (prevData: IRepoSnapshot | undefined) => {
+      // Keep previous snapshot ONLY if we are still viewing the same repository (e.g. changing depth)
+      if (
+        prevData &&
+        repoPath &&
+        normalizeRepoKey(prevData.repoPath) === normalizeRepoKey(repoPath)
+      ) {
+        return prevData;
+      }
+      // Or use any cached depth snapshot for the newly selected repository for 0ms switching!
+      return stateCache.getRepoSnapshot(repoPath)?.snapshot;
+    },
   });
 }
 
-export function useFileHistoryHashes(repoPath: string, filePath: string | null) {
+export function prefetchRepoSnapshot(
+  qc: QueryClient,
+  repoPath: string,
+  depth: number,
+): void {
+  if (!repoPath) return;
+  void qc.prefetchQuery({
+    queryKey: repoKeys.snapshot(repoPath, depth),
+    queryFn: async () => {
+      const snap = await gitClient.openRepository(repoPath, depth);
+      stateCache.setRepoSnapshot(repoPath, depth, snap);
+      return snap;
+    },
+    staleTime: 20_000,
+  });
+}
+
+export function useFileHistoryHashes(
+  repoPath: string,
+  filePath: string | null,
+) {
   return useQuery({
     queryKey: repoKeys.fileHistory(repoPath, filePath ?? ""),
     queryFn: () => gitClient.getFileHistoryHashes(repoPath, filePath!),
     enabled: Boolean(repoPath && filePath),
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -47,7 +115,11 @@ export function useGitRepoMutations(repoPath: string) {
     promise: Promise<{ ok: boolean; message: string; command: string }>,
   ) => {
     const res = await promise;
-    pushToast(res.message, res.ok ? "success" : "error", res.command || undefined);
+    pushToast(
+      res.message,
+      res.ok ? "success" : "error",
+      res.command || undefined,
+    );
     await invalidateRepo();
     return res;
   };
@@ -56,7 +128,11 @@ export function useGitRepoMutations(repoPath: string) {
     promise: Promise<{ ok: boolean; summary: string; detail: string }>,
   ) => {
     const res = await promise;
-    pushToast(res.summary, res.ok ? "success" : "error", res.detail || undefined);
+    pushToast(
+      res.summary,
+      res.ok ? "success" : "error",
+      res.detail || undefined,
+    );
     await invalidateRepo();
     return res;
   };
@@ -89,7 +165,7 @@ export function useGitRepoMutations(repoPath: string) {
 
   const mergeBranch = useMutation({
     mutationFn: (args: { sourceRef: string; noFastForward: boolean }) =>
-      gitClient.mergeBranch(repoPath, args.sourceRef, args.noFastForward),
+      gitClient.mergeBranch(repoPath, args.sourceRef, noFastForward(args)),
     onSuccess: (res) => {
       pushToast(res.message, res.ok ? "success" : "error", res.command);
       void invalidateRepo();
@@ -141,4 +217,8 @@ export function useGitRepoMutations(repoPath: string) {
     quickCommitAll: (msg: string, amend: boolean) =>
       handleTurn(gitClient.stageAllAndCommit(repoPath, msg, amend)),
   };
+}
+
+function noFastForward(args: { noFastForward: boolean }): boolean {
+  return args.noFastForward;
 }

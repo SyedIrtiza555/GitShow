@@ -91,14 +91,59 @@ func OpenInTerminal(repoRoot, relOrAbsPath string) models.ActionResult {
 	return models.ActionResult{Ok: false, Message: "Terminal launch is configured for Windows."}
 }
 
+func BootstrapVSCode(repoRoot string) models.ActionResult {
+	cleanRoot := strings.TrimSpace(repoRoot)
+	if cleanRoot == "" {
+		return models.ActionResult{Ok: false, Message: "Repository path cannot be empty."}
+	}
+	report, err := EnsureVSCodeWorkspace(cleanRoot)
+	if err != nil {
+		return models.ActionResult{
+			Ok:      false,
+			Message: fmt.Sprintf("Failed to write .vscode config: %v", err),
+		}
+	}
+	if len(report.CreatedFiles) > 0 {
+		return models.ActionResult{
+			Ok: true,
+			Message: fmt.Sprintf(
+				"Generated .vscode (%s) for %s.",
+				strings.Join(report.CreatedFiles, ", "),
+				strings.Join(report.DetectedStacks, " + "),
+			),
+		}
+	}
+	if len(report.ExistingFiles) > 0 {
+		return models.ActionResult{
+			Ok:      true,
+			Message: ".vscode config files are already present (nothing overwritten).",
+		}
+	}
+	return models.ActionResult{
+		Ok:      false,
+		Message: "No supported dev stack manifest detected in repository.",
+	}
+}
+
 func OpenInVSCode(repoRoot, relOrAbsPath string) models.ActionResult {
 	full := resolveTargetPath(repoRoot, relOrAbsPath)
 	if full == "" {
 		return models.ActionResult{Ok: false, Message: "Path cannot be empty."}
 	}
 
+	bootstrapReport, bootstrapErr := EnsureVSCodeWorkspace(repoRoot)
+
 	codeExe := resolveVSCodeExecutable()
 	if codeExe == "" {
+		if bootstrapErr == nil && len(bootstrapReport.CreatedFiles) > 0 {
+			return models.ActionResult{
+				Ok: false,
+				Message: fmt.Sprintf(
+					"Generated .vscode (%s), but VS Code ('code') was not found on PATH.",
+					strings.Join(bootstrapReport.CreatedFiles, ", "),
+				),
+			}
+		}
 		return models.ActionResult{Ok: false, Message: "VS Code ('code') was not found on PATH."}
 	}
 
@@ -122,6 +167,17 @@ func OpenInVSCode(repoRoot, relOrAbsPath string) models.ActionResult {
 
 	if err := cmd.Start(); err != nil {
 		return models.ActionResult{Ok: false, Message: fmt.Sprintf("Failed to launch VS Code: %v", err)}
+	}
+
+	if bootstrapErr == nil && len(bootstrapReport.CreatedFiles) > 0 {
+		return models.ActionResult{
+			Ok: true,
+			Message: fmt.Sprintf(
+				"Opened in VS Code · Generated .vscode (%s) for %s.",
+				strings.Join(bootstrapReport.CreatedFiles, ", "),
+				strings.Join(bootstrapReport.DetectedStacks, " + "),
+			),
+		}
 	}
 	return models.ActionResult{Ok: true, Message: "Opened in VS Code."}
 }

@@ -1,7 +1,16 @@
 import React from "react";
-import { ArchiveIcon, LayersIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import {
+  ArchiveIcon,
+  ArrowUpRightIcon,
+  DownloadIcon,
+  EyeIcon,
+  FolderOpenIcon,
+  LayersIcon,
+  PlusIcon,
+  Trash2Icon,
+} from "lucide-react";
 import { gitClient } from "@/shared/api-client/gitClient";
-import { PillButton } from "@/shared/components/GlassPrimitives";
+import { IconButton } from "@/shared/components/GlassPrimitives";
 import { useWorkspaceUiStore } from "@/shared/store/workspace.store";
 import type { IRepoSnapshot } from "@/shared/types/git.types";
 import { useGitRepoMutations } from "@/modules/repository";
@@ -23,58 +32,59 @@ export function StashesShelfPage({
 
   return (
     <div className={styles.grid}>
-      {/* Stash Shelf Bento Card */}
-      <section className={styles.card}>
-        <div className="flex items-center justify-between">
+      {/* Left Flush Pane: Stashes */}
+      <section className={styles.leftPane}>
+        <div className={styles.paneHeader}>
           <div className="flex items-center gap-2">
-            <ArchiveIcon className="h-4 w-4 text-violet-500" />
-            <h2 className="text-[15px] font-semibold text-[var(--gg-ink)]">
-              Stash Shelf ({snapshot.stashes.length})
+            <ArchiveIcon className="h-3.5 w-3.5 text-[var(--gg-accent-text)]" />
+            <h2 className="text-[12.5px] font-semibold text-[var(--gg-ink)]">
+              Stashes ({snapshot.stashes.length})
             </h2>
           </div>
-          <PillButton
+          <IconButton
+            label="Save Stash"
             onClick={() =>
               openModal({
                 kind: "stashSave",
                 untrackCount: snapshot.workspace.untrackedCount,
               })
             }
-            size="sm"
-            variant="primary"
+            size="xs"
+            tone="accent"
           >
             <PlusIcon className="h-3.5 w-3.5" />
-            Save Stash
-          </PillButton>
+          </IconButton>
         </div>
 
-        <div className="flex-1 overflow-y-auto space-y-2 pr-0.5">
+        <div className="flex-1 overflow-y-auto p-3 space-y-2">
           {snapshot.stashes.length === 0 ? (
-            <div className="h-full flex items-center justify-center text-center text-[13px] text-[var(--gg-ink-muted)] px-6">
-              No stashes saved yet. Shelve uncommitted edits anytime without
-              polluting branch history.
+            <div className="h-full flex items-center justify-center text-center text-[12px] text-[var(--gg-ink-muted)] px-6">
+              No stashes saved.
             </div>
           ) : (
             snapshot.stashes.map((st) => (
               <div className={styles.itemRow} key={st.selector}>
                 <div className="min-w-0 flex-1">
-                  <div className="text-[11px] font-semibold gg-mono text-violet-600 dark:text-violet-400">
+                  <div className="text-[10.5px] font-semibold gg-mono text-[var(--gg-accent-text)]">
                     {st.selector} · {st.relativeTime}
                   </div>
-                  <div className="text-[13px] font-medium text-[var(--gg-ink)] truncate mt-0.5">
+                  <div className="text-[12.5px] font-medium text-[var(--gg-ink)] truncate mt-0.5">
                     {st.summary}
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <PillButton
+                <div className="flex items-center gap-1 shrink-0">
+                  <IconButton
+                    label="Inspect Stash Diff"
                     onClick={() => {
                       selectCommit(st.hash, "diff");
                       setActiveDock("graph");
                     }}
                     size="xs"
                   >
-                    Inspect
-                  </PillButton>
-                  <PillButton
+                    <EyeIcon className="h-3.5 w-3.5" />
+                  </IconButton>
+                  <IconButton
+                    label="Apply Stash (Keep Copy)"
                     onClick={() =>
                       void mut.handleAction(
                         gitClient.stashApply(
@@ -86,9 +96,10 @@ export function StashesShelfPage({
                     }
                     size="xs"
                   >
-                    Apply
-                  </PillButton>
-                  <PillButton
+                    <DownloadIcon className="h-3.5 w-3.5" />
+                  </IconButton>
+                  <IconButton
+                    label="Pop Stash"
                     onClick={() =>
                       void mut.handleAction(
                         gitClient.stashApply(
@@ -99,11 +110,12 @@ export function StashesShelfPage({
                       )
                     }
                     size="xs"
-                    variant="primary"
+                    tone="accent"
                   >
-                    Pop
-                  </PillButton>
-                  <PillButton
+                    <ArrowUpRightIcon className="h-3.5 w-3.5" />
+                  </IconButton>
+                  <IconButton
+                    label={`Drop ${st.selector}`}
                     onClick={() =>
                       openModal({
                         kind: "confirmDropStash",
@@ -112,10 +124,10 @@ export function StashesShelfPage({
                       })
                     }
                     size="xs"
-                    variant="danger"
+                    tone="danger"
                   >
-                    <Trash2Icon className="h-3 w-3" />
-                  </PillButton>
+                    <Trash2Icon className="h-3.5 w-3.5" />
+                  </IconButton>
                 </div>
               </div>
             ))
@@ -123,66 +135,65 @@ export function StashesShelfPage({
         </div>
       </section>
 
-      {/* Linked Worktrees Bento Card */}
-      <section className={styles.card}>
-        <div className="flex items-center justify-between">
+      {/* Right Flush Pane: Linked Worktrees */}
+      <section className={styles.rightPane}>
+        <div className={styles.paneHeader}>
           <div className="flex items-center gap-2">
-            <LayersIcon className="h-4 w-4 text-sky-500" />
-            <h2 className="text-[15px] font-semibold text-[var(--gg-ink)]">
-              Git Worktrees ({snapshot.worktrees.length})
+            <LayersIcon className="h-3.5 w-3.5 text-[var(--gg-accent-text)]" />
+            <h2 className="text-[12.5px] font-semibold text-[var(--gg-ink)]">
+              Worktrees ({snapshot.worktrees.length})
             </h2>
           </div>
-          <PillButton
+          <IconButton
+            label="Add Linked Worktree"
             onClick={() =>
               openModal({
                 kind: "addWorktree",
                 defaultParentDir: snapshot.repoPath,
               })
             }
-            size="sm"
+            size="xs"
+            tone="subtle"
           >
             <PlusIcon className="h-3.5 w-3.5" />
-            Add Worktree
-          </PillButton>
+          </IconButton>
         </div>
 
-        <div className="flex-1 overflow-y-auto space-y-2 pr-0.5">
+        <div className="flex-1 overflow-y-auto p-3 space-y-2">
           {snapshot.worktrees.length === 0 ? (
-            <div className="h-full flex items-center justify-center text-center text-[13px] text-[var(--gg-ink-muted)] px-6">
-              Linked worktrees let you check out hotfix or release branches in a
-              parallel folder simultaneously.
+            <div className="h-full flex items-center justify-center text-center text-[12px] text-[var(--gg-ink-muted)] px-6">
+              No linked worktrees configured.
             </div>
           ) : (
             snapshot.worktrees.map((wt) => (
               <div className={styles.itemRow} key={wt.path}>
                 <div className="min-w-0 flex-1">
-                  <div className="text-[13px] font-semibold text-[var(--gg-ink)] truncate">
-                    {wt.name}{" "}
+                  <div className="text-[12.5px] font-semibold text-[var(--gg-ink)] truncate">
+                    {wt.name}
                     {wt.isCurrent && (
-                      <span className="text-[11px] text-sky-500 font-medium">
-                        (Active)
+                      <span className="ml-1.5 text-[10.5px] text-[var(--gg-accent-text)] font-medium">
+                        active
                       </span>
                     )}
                   </div>
-                  <div className="text-[11.5px] text-[var(--gg-ink-secondary)] truncate">
+                  <div className="text-[11px] text-[var(--gg-ink-secondary)] truncate gg-mono">
                     {wt.branch} · {wt.shortSha}
                   </div>
-                  <div className="text-[10.5px] text-[var(--gg-ink-muted)] truncate gg-mono">
-                    {wt.path}
-                  </div>
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex items-center gap-1 shrink-0">
                   {!wt.isCurrent && (
-                    <PillButton
+                    <IconButton
+                      label={`Open ${wt.name}`}
                       onClick={() => onSelectWorktree(wt.path)}
                       size="xs"
-                      variant="primary"
+                      tone="subtle"
                     >
-                      Open
-                    </PillButton>
+                      <FolderOpenIcon className="h-3.5 w-3.5" />
+                    </IconButton>
                   )}
                   {!wt.isMain && !wt.isCurrent && (
-                    <PillButton
+                    <IconButton
+                      label={`Remove ${wt.name}`}
                       onClick={() =>
                         void mut.handleAction(
                           gitClient.removeWorktree(
@@ -193,10 +204,10 @@ export function StashesShelfPage({
                         )
                       }
                       size="xs"
-                      variant="danger"
+                      tone="danger"
                     >
-                      Remove
-                    </PillButton>
+                      <Trash2Icon className="h-3.5 w-3.5" />
+                    </IconButton>
                   )}
                 </div>
               </div>

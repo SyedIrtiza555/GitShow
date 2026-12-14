@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { gitClient } from "@/shared/api-client/gitClient";
 import { conflictKeys } from "./conflictKeys";
 
@@ -10,5 +10,6 @@ export function useConflictDetailsQuery(
     queryKey: conflictKeys.detail(repoPath, filePath ?? ""),
     queryFn: () => gitClient.getConflictDetails(repoPath, filePath!),
     enabled: Boolean(repoPath && filePath),
+    placeholderData: keepPreviousData,
   });
 }

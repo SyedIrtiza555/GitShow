@@ -5,8 +5,14 @@ import type {
   IToastNotice,
   ThemeMode,
 } from "@/shared/types/git.types";
+import type { UseCaseWorkspace } from "@/shared/types/harness.types";
 
 export interface IWorkspaceUiState {
+  activeWorkspace: UseCaseWorkspace;
+  activeBuffSpecId: string | null;
+  selectedAgentSpecPath: string | null;
+  isAssistantOpen: boolean;
+  assistantDraftPrompt: string | null;
   activeRepoPath: string;
   candidatePath: string;
   commitDepth: number;
@@ -24,6 +30,13 @@ export interface IWorkspaceUiState {
   activeModal: ActiveModalState;
   toasts: IToastNotice[];
 
+  setActiveWorkspace: (ws: UseCaseWorkspace) => void;
+  setActiveBuffSpecId: (specId: string | null) => void;
+  setSelectedAgentSpecPath: (path: string | null) => void;
+  setAssistantOpen: (open: boolean) => void;
+  toggleAssistant: () => void;
+  openAssistantWithPrompt: (prompt: string) => void;
+  clearAssistantDraftPrompt: () => void;
   setActiveRepoPath: (path: string) => void;
   setCandidatePath: (path: string) => void;
   setCommitDepth: (depth: number) => void;
@@ -54,6 +67,11 @@ export interface IWorkspaceUiState {
 }
 
 const INITIAL_STATE = {
+  activeWorkspace: "code" as UseCaseWorkspace,
+  activeBuffSpecId: null as string | null,
+  selectedAgentSpecPath: null as string | null,
+  isAssistantOpen: false,
+  assistantDraftPrompt: null as string | null,
   activeRepoPath: "",
   candidatePath: "",
   commitDepth: 50,
@@ -75,9 +93,22 @@ const INITIAL_STATE = {
 export const useWorkspaceUiStore = create<IWorkspaceUiState>()((set) => ({
   ...INITIAL_STATE,
 
+  setActiveWorkspace: (activeWorkspace) =>
+    set({ activeWorkspace, isQuickOrbOpen: false, isZenMode: false }),
+  setActiveBuffSpecId: (activeBuffSpecId) => set({ activeBuffSpecId }),
+  setSelectedAgentSpecPath: (selectedAgentSpecPath) =>
+    set({ selectedAgentSpecPath }),
+  setAssistantOpen: (isAssistantOpen) => set({ isAssistantOpen }),
+  toggleAssistant: () =>
+    set((s) => ({ isAssistantOpen: !s.isAssistantOpen })),
+  openAssistantWithPrompt: (prompt) =>
+    set({ isAssistantOpen: true, assistantDraftPrompt: prompt }),
+  clearAssistantDraftPrompt: () => set({ assistantDraftPrompt: null }),
+
   setActiveRepoPath: (activeRepoPath) =>
     set({
       activeRepoPath,
+      activeBuffSpecId: null,
       selectedCommitHash: null,
       isCenterPeekOpen: false,
       fileHistoryPath: null,

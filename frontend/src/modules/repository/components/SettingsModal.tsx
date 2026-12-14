@@ -3,24 +3,12 @@ import { gitClient } from "@/shared/api-client/gitClient";
 import { GlassModal, SegmentedPill } from "@/shared/components/GlassPrimitives";
 import { cn } from "@/shared/utils/cn";
 import { useWorkspaceUiStore } from "@/shared/store/workspace.store";
-import { useGraphUiStore, type CalloutDensity } from "@/modules/graph";
-import type { GraphDisplayMode, ThemeMode } from "@/shared/types/git.types";
+import type { ThemeMode } from "@/shared/types/git.types";
 import { settingsModalStyles as styles } from "./settings-modal.styles";
 
 const THEME_OPTIONS: Array<{ value: ThemeMode; label: string }> = [
   { value: "light", label: "Frosted Pearl" },
   { value: "dark", label: "Midnight Glass" },
-];
-
-const VIEW_OPTIONS: Array<{ value: GraphDisplayMode; label: string }> = [
-  { value: "swimlane", label: "Swimlanes" },
-  { value: "compact", label: "Compact" },
-];
-
-const DENSITY_OPTIONS: Array<{ value: CalloutDensity; label: string }> = [
-  { value: "minimal", label: "Nodes" },
-  { value: "smart", label: "Smart" },
-  { value: "all", label: "Cards" },
 ];
 
 const DEPTH_OPTIONS = [
@@ -42,15 +30,6 @@ export function SettingsModal() {
   const commitDepth = useWorkspaceUiStore((s) => s.commitDepth);
   const setCommitDepth = useWorkspaceUiStore((s) => s.setCommitDepth);
 
-  const displayMode = useGraphUiStore((s) => s.displayMode);
-  const setDisplayMode = useGraphUiStore((s) => s.setDisplayMode);
-  const calloutDensity = useGraphUiStore((s) => s.calloutDensity);
-  const setCalloutDensity = useGraphUiStore((s) => s.setCalloutDensity);
-  const chronologicalOrder = useGraphUiStore((s) => s.chronologicalOrder);
-  const toggleChronologicalOrder = useGraphUiStore(
-    (s) => s.toggleChronologicalOrder,
-  );
-
   const isOpen = modal.kind === "settings";
 
   const handleToggleAnimations = () => {
@@ -63,19 +42,18 @@ export function SettingsModal() {
     <GlassModal
       onClose={closeModal}
       open={isOpen}
-      subtitle="Customize interactive views, live graph choreography, and appearance"
+      subtitle="Customize motion, appearance, and commit history depth"
       title="Settings"
     >
       <div className={styles.sectionList}>
-        {/* Live Git Choreography Toggle */}
+        {/* Motion Toggle */}
         <div className={styles.groupBox}>
-          <div className={styles.groupLabel}>Motion & Live Choreography</div>
+          <div className={styles.groupLabel}>Motion & Feedback</div>
           <div className={styles.row}>
             <div className="min-w-0 pr-2">
               <div className={styles.rowTitle}>Animations</div>
               <div className={styles.rowDesc}>
-                Animate commit nodes, branch arrows, merges, and undo/reset
-                transitions live on the canvas
+                Animate popovers, hover cards, and live repository transitions
               </div>
             </div>
             <button
@@ -98,49 +76,6 @@ export function SettingsModal() {
                 )}
               />
             </button>
-          </div>
-        </div>
-
-        {/* Interactive Views Choice */}
-        <div className={styles.groupBox}>
-          <div className={styles.groupLabel}>Interactive Views</div>
-
-          <div className={styles.row}>
-            <div className={styles.rowTitle}>Graph Layout</div>
-            <SegmentedPill
-              onChange={(mode) => {
-                setDisplayMode(mode);
-                void gitClient.setDefaultGraphMode(mode);
-              }}
-              options={VIEW_OPTIONS}
-              value={displayMode}
-            />
-          </div>
-
-          <div className={styles.row}>
-            <div className={styles.rowTitle}>Node Labels</div>
-            <SegmentedPill
-              onChange={setCalloutDensity}
-              options={DENSITY_OPTIONS}
-              value={calloutDensity}
-            />
-          </div>
-
-          <div className={styles.row}>
-            <div className={styles.rowTitle}>Time Axis</div>
-            <SegmentedPill
-              onChange={(val) => {
-                const wantChrono = val === "chrono";
-                if (wantChrono !== chronologicalOrder) {
-                  toggleChronologicalOrder();
-                }
-              }}
-              options={[
-                { value: "chrono", label: "Chronological ↓" },
-                { value: "newest", label: "Newest ↑" },
-              ]}
-              value={chronologicalOrder ? "chrono" : "newest"}
-            />
           </div>
         </div>
 

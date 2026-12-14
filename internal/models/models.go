@@ -434,11 +434,23 @@ const (
 	TurnError     TurnPhase = "error"
 )
 
+// ProgressPhase represents the progress phase of a Git operation
+type ProgressPhase string
+
+const (
+	ProgressIdle          ProgressPhase = "idle"
+	ProgressRunning       ProgressPhase = "running"
+	ProgressCompleted     ProgressPhase = "completed"
+	ProgressFailed        ProgressPhase = "failed"
+	ProgressAborted       ProgressPhase = "aborted"
+)
+
 type TurnResult struct {
-	Ok      bool      `json:"ok"`
-	Phase   TurnPhase `json:"phase"`
-	Summary string    `json:"summary"`
-	Detail  string    `json:"detail"`
+	Ok           bool         `json:"ok"`
+	Phase        TurnPhase    `json:"phase"`
+	ProgressPhase ProgressPhase `json:"progressPhase"`
+	Summary      string       `json:"summary"`
+	Detail       string       `json:"detail"`
 }
 
 type ActionResult struct {

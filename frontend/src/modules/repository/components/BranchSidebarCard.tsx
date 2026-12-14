@@ -1,16 +1,28 @@
 import React, { useMemo } from "react";
 import {
+  ArrowRightLeftIcon,
+  BotIcon,
   Code2Icon,
   FolderIcon,
   GitBranchPlusIcon,
   GitMergeIcon,
   LayersIcon,
+  OrbitIcon,
   PlusIcon,
   SearchIcon,
+  SparklesIcon,
+  TerminalIcon,
   TerminalSquareIcon,
   Trash2Icon,
+  WandSparklesIcon,
 } from "lucide-react";
+import {
+  AGENT_LABELS,
+  type CommitAgentKind,
+  detectBranchAgent,
+} from "@/modules/graph";
 import { gitClient } from "@/shared/api-client/gitClient";
+import { IconButton, RadixTooltip } from "@/shared/components/GlassPrimitives";
 import { cn } from "@/shared/utils/cn";
 import { SWIMLANE_ROLE_META } from "@/shared/utils/format";
 import { useWorkspaceUiStore } from "@/shared/store/workspace.store";
@@ -37,6 +49,23 @@ const ROLE_ORDER: SwimlaneRole[] = [
   "feature",
 ];
 
+function renderBranchAgentIcon(kind: CommitAgentKind) {
+  switch (kind) {
+    case "codex":
+      return <TerminalIcon className="h-3 w-3 text-[var(--gg-accent-text)] shrink-0" />;
+    case "antigravity":
+      return <OrbitIcon className="h-3 w-3 text-[var(--gg-accent-text)] shrink-0" />;
+    case "claude":
+      return <SparklesIcon className="h-3 w-3 text-[var(--gg-accent-text)] shrink-0" />;
+    case "copilot":
+      return <BotIcon className="h-3 w-3 text-[var(--gg-accent-text)] shrink-0" />;
+    case "cursor":
+      return <WandSparklesIcon className="h-3 w-3 text-[var(--gg-accent-text)] shrink-0" />;
+    default:
+      return null;
+  }
+}
+
 export function BranchSidebarCard({
   snapshot,
   onCheckout,
@@ -45,7 +74,6 @@ export function BranchSidebarCard({
 }: IBranchSidebarCardProps) {
   const branchFilter = useRepositoryUiStore((s) => s.branchFilter);
   const setBranchFilter = useRepositoryUiStore((s) => s.setBranchFilter);
-  const setActiveDock = useWorkspaceUiStore((s) => s.setActiveDock);
   const selectCommit = useWorkspaceUiStore((s) => s.selectCommit);
   const openModal = useWorkspaceUiStore((s) => s.openModal);
   const pushToast = useWorkspaceUiStore((s) => s.pushToast);
@@ -72,50 +100,18 @@ export function BranchSidebarCard({
   };
 
   return (
-    <aside className={styles.shell}>
-      {/* Apple Bento Health Tiles (inspired by Image 2's dual metric cards) */}
-      <div className={styles.summaryGrid}>
-        <button
-          className={styles.metricTile}
-          onClick={() => setActiveDock("changes")}
-          type="button"
-        >
-          <span className={styles.metricLabel}>Working Tree</span>
-          <span className={styles.metricValue}>
-            {snapshot.workspace.totalChangedCount}
-          </span>
-          <span className={styles.metricSub}>
-            {snapshot.workspace.isClean
-              ? "Clean · Synced"
-              : `${snapshot.workspace.stagedCount} staged`}
-          </span>
-        </button>
-
-        <button
-          className={styles.metricTile}
-          onClick={() => setActiveDock("graph")}
-          type="button"
-        >
-          <span className={styles.metricLabel}>Swimlanes</span>
-          <span className={styles.metricValue}>{snapshot.branches.length}</span>
-          <span className={styles.metricSub}>
-            {snapshot.commits.length} commits loaded
-          </span>
-        </button>
-      </div>
-
+    <aside aria-label="Branches and Worktrees" className={styles.shell}>
       <div className={styles.filterInputWrap}>
-        <SearchIcon className="h-3.5 w-3.5 text-[var(--gg-ink-muted)] mr-2 shrink-0" />
+        <SearchIcon className="h-3.5 w-3.5 text-[var(--gg-ink-muted)] shrink-0" />
         <input
           aria-label="Filter branches"
           className={styles.filterInput}
           onChange={(e) => setBranchFilter(e.target.value)}
-          placeholder="Filter branches…"
+          placeholder="Branches…"
           value={branchFilter}
         />
-        <button
-          aria-label="New branch"
-          className="text-[var(--gg-ink-muted)] hover:text-sky-500 transition-colors cursor-pointer"
+        <IconButton
+          label="New Branch"
           onClick={() =>
             openModal({
               kind: "createBranch",
@@ -124,11 +120,10 @@ export function BranchSidebarCard({
               suggestedPrefix: "feature/",
             })
           }
-          title="Create branch"
-          type="button"
+          size="xs"
         >
           <GitBranchPlusIcon className="h-3.5 w-3.5" />
-        </button>
+        </IconButton>
       </div>
 
       <div className={styles.scrollArea}>
@@ -138,10 +133,10 @@ export function BranchSidebarCard({
           const meta = SWIMLANE_ROLE_META[role];
 
           return (
-            <div className="space-y-1" key={role}>
+            <div className="space-y-0.5" key={role}>
               <div className={styles.sectionHeader}>
                 <span>{meta.label}</span>
-                <span>{items.length}</span>
+                <span className="tabular-nums">{items.length}</span>
               </div>
               {items.map((branch) => (
                 <div
@@ -152,55 +147,68 @@ export function BranchSidebarCard({
                       : styles.branchRowIdle,
                   )}
                   key={branch.localName}
-                  onClick={() => selectCommit(branch.fullSha)}
-                  onDoubleClick={() => {
-                    if (!branch.isCurrentHead) {
-                      onCheckout(branch.localName);
-                    }
-                  }}
-                  title="Click to focus tip · Double-click to checkout"
                 >
-                  <div className="flex items-center gap-2 min-w-0">
+                  <button
+                    className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
+                    onClick={() => selectCommit(branch.fullSha)}
+                    onDoubleClick={() => {
+                      if (!branch.isCurrentHead) {
+                        onCheckout(branch.localName);
+                      }
+                    }}
+                    type="button"
+                  >
                     <span className={cn(styles.roleDot, meta.dotClass)} />
+                    {(() => {
+                      const ag = detectBranchAgent(branch.localName);
+                      if (ag === "human") return null;
+                      return (
+                        <RadixTooltip label={`${AGENT_LABELS[ag]} branch`}>
+                          <span className="inline-flex shrink-0">
+                            {renderBranchAgentIcon(ag)}
+                          </span>
+                        </RadixTooltip>
+                      );
+                    })()}
                     <div className="min-w-0">
-                      <div className="text-[12.5px] font-medium truncate">
+                      <div className="text-[12px] font-medium truncate gg-mono">
                         {branch.localName}
                       </div>
-                      <div className="text-[10.5px] text-[var(--gg-ink-muted)] truncate">
+                      <div className="text-[10.5px] text-[var(--gg-ink-muted)] truncate tabular-nums">
                         {branch.statusPillText} · {branch.shortSha}
                       </div>
                     </div>
-                  </div>
+                  </button>
 
                   {!branch.isCurrentHead && (
-                    <div className="hidden group-hover:flex items-center gap-1 shrink-0">
-                      <button
-                        aria-label={`Merge ${branch.localName}`}
-                        className="p-1 rounded-full hover:bg-black/8 dark:hover:bg-white/10 text-[var(--gg-ink-secondary)] cursor-pointer"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onMerge(branch.localName);
-                        }}
-                        title={`Merge ${branch.localName} into ${snapshot.head.displayName}`}
-                        type="button"
+                    <div className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 flex items-center gap-0.5 shrink-0 transition-opacity">
+                      <IconButton
+                        label={`Switch to ${branch.localName}`}
+                        onClick={() => onCheckout(branch.localName)}
+                        size="xs"
+                      >
+                        <ArrowRightLeftIcon className="h-3 w-3" />
+                      </IconButton>
+                      <IconButton
+                        label={`Merge into ${snapshot.head.displayName}`}
+                        onClick={() => onMerge(branch.localName)}
+                        size="xs"
                       >
                         <GitMergeIcon className="h-3 w-3" />
-                      </button>
-                      <button
-                        aria-label={`Delete ${branch.localName}`}
-                        className="p-1 rounded-full hover:bg-red-500/15 text-red-500 cursor-pointer"
-                        onClick={(e) => {
-                          e.stopPropagation();
+                      </IconButton>
+                      <IconButton
+                        label={`Delete ${branch.localName}`}
+                        onClick={() =>
                           openModal({
                             kind: "confirmDeleteBranch",
                             branchName: branch.localName,
-                          });
-                        }}
-                        title={`Delete ${branch.localName}`}
-                        type="button"
+                          })
+                        }
+                        size="xs"
+                        tone="danger"
                       >
                         <Trash2Icon className="h-3 w-3" />
-                      </button>
+                      </IconButton>
                     </div>
                   )}
                 </div>
@@ -210,79 +218,88 @@ export function BranchSidebarCard({
         })}
 
         {snapshot.worktrees.length > 0 && (
-          <div className="space-y-1 pt-1">
+          <div className="space-y-0.5 pt-1">
             <div className={styles.sectionHeader}>
               <span className="flex items-center gap-1">
                 <LayersIcon className="h-3 w-3" /> Worktrees
               </span>
-              <button
-                className="hover:text-sky-500 cursor-pointer"
+              <IconButton
+                label="Add Worktree"
                 onClick={() =>
                   openModal({
                     kind: "addWorktree",
                     defaultParentDir: snapshot.repoPath,
                   })
                 }
-                title="Add worktree"
-                type="button"
+                size="xs"
               >
-                <PlusIcon className="h-3.5 w-3.5" />
-              </button>
+                <PlusIcon className="h-3 w-3" />
+              </IconButton>
             </div>
-            {snapshot.worktrees.map((wt) => (
-              <button
-                className={cn(
-                  styles.branchRow,
-                  wt.isCurrent ? styles.branchRowActive : styles.branchRowIdle,
-                )}
-                key={wt.path}
-                onClick={() => {
-                  if (!wt.isCurrent) onSelectWorktree(wt.path);
-                }}
-                type="button"
-              >
-                <div className="min-w-0 text-left">
-                  <div className="text-[12px] font-medium truncate">
-                    {wt.name}
+            {snapshot.worktrees.map((wt) => {
+              const wtAgent = detectBranchAgent(`${wt.branch} ${wt.name}`);
+              return (
+                <button
+                  className={cn(
+                    styles.branchRow,
+                    wt.isCurrent ? styles.branchRowActive : styles.branchRowIdle,
+                    "cursor-pointer text-left",
+                  )}
+                  key={wt.path}
+                  onClick={() => {
+                    if (!wt.isCurrent) onSelectWorktree(wt.path);
+                  }}
+                  type="button"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    {wtAgent !== "human" && (
+                      <RadixTooltip label={`${AGENT_LABELS[wtAgent]} worktree`}>
+                        <span className="inline-flex shrink-0">
+                          {renderBranchAgentIcon(wtAgent)}
+                        </span>
+                      </RadixTooltip>
+                    )}
+                    <div className="min-w-0">
+                      <div className="text-[12px] font-medium truncate">
+                        {wt.name}
+                      </div>
+                      <div className="text-[10.5px] text-[var(--gg-ink-muted)] truncate gg-mono">
+                        {wt.branch}
+                      </div>
+                    </div>
                   </div>
-                  <div className="text-[10.5px] text-[var(--gg-ink-muted)] truncate">
-                    {wt.branch}
-                  </div>
-                </div>
-              </button>
-            ))}
+                </button>
+              );
+            })}
           </div>
         )}
       </div>
 
       <div className={styles.footerTools}>
-        <button
-          className={styles.toolBtn}
+        <IconButton
+          label="Open in File Explorer"
           onClick={() => void handleOpenTool("explorer")}
-          title="Open in Explorer"
-          type="button"
+          size="xs"
+          tooltipSide="top"
         >
           <FolderIcon className="h-3.5 w-3.5" />
-          <span>Files</span>
-        </button>
-        <button
-          className={styles.toolBtn}
+        </IconButton>
+        <IconButton
+          label="Open in Terminal"
           onClick={() => void handleOpenTool("terminal")}
-          title="Open in Terminal"
-          type="button"
+          size="xs"
+          tooltipSide="top"
         >
           <TerminalSquareIcon className="h-3.5 w-3.5" />
-          <span>Shell</span>
-        </button>
-        <button
-          className={styles.toolBtn}
+        </IconButton>
+        <IconButton
+          label="Open in VS Code"
           onClick={() => void handleOpenTool("vscode")}
-          title="Open in VS Code"
-          type="button"
+          size="xs"
+          tooltipSide="top"
         >
           <Code2Icon className="h-3.5 w-3.5" />
-          <span>Code</span>
-        </button>
+        </IconButton>
       </div>
     </aside>
   );

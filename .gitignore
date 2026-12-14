@@ -1,7 +1,15 @@
 build/bin/
 frontend/dist/
 frontend/node_modules/
+/GitShowApp
+/implementation_plan.md
+.buff/backups/
 *.exe
 *.syso
+*.bak
+*.log
 .env
+.env.*
 .DS_Store
+
+

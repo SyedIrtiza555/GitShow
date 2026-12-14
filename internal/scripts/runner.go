@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"runtime"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -46,6 +47,7 @@ func (r *Runner) RunScript(workingDir string, script models.RepoScript) int {
 	if info, err := os.Stat(workingDir); err == nil && info.IsDir() {
 		cmd.Dir = workingDir
 	}
+	cmd.Env = buildTerminalEnv(os.Environ())
 	procutil.HideConsoleWindow(cmd)
 
 	stdoutPipe, err := cmd.StdoutPipe()
@@ -125,8 +127,50 @@ func (r *Runner) pumpLines(reader io.Reader, isError bool) {
 	buf := make([]byte, 0, 64*1024)
 	scanner.Buffer(buf, 1024*1024)
 	for scanner.Scan() {
-		r.emitOutput(scanner.Text(), isError)
+		line := collapseCarriageReturn(scanner.Text())
+		r.emitOutput(line, isError)
 	}
+}
+
+func buildTerminalEnv(base []string) []string {
+	hasNoColor := false
+	hasForceColor := false
+	hasPyEncoding := false
+	for _, kv := range base {
+		upper := strings.ToUpper(kv)
+		if strings.HasPrefix(upper, "NO_COLOR=") {
+			hasNoColor = true
+		} else if strings.HasPrefix(upper, "FORCE_COLOR=") {
+			hasForceColor = true
+		} else if strings.HasPrefix(upper, "PYTHONIOENCODING=") {
+			hasPyEncoding = true
+		}
+	}
+	env := make([]string, 0, len(base)+3)
+	env = append(env, base...)
+	if !hasNoColor && !hasForceColor {
+		env = append(env, "FORCE_COLOR=1")
+	}
+	if !hasPyEncoding {
+		env = append(env, "PYTHONIOENCODING=utf-8")
+	}
+	env = append(env, "NO_UPDATE_NOTIFIER=1")
+	return env
+}
+
+func collapseCarriageReturn(line string) string {
+	if !strings.ContainsRune(line, '\r') {
+		return line
+	}
+	parts := strings.Split(line, "\r")
+	result := ""
+	for _, p := range parts {
+		if p == "" {
+			continue
+		}
+		result = p
+	}
+	return result
 }
 
 func (r *Runner) StopActive() {

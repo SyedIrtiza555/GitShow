@@ -14,6 +14,7 @@ export {
   useStartupPayload,
   useAppSettings,
   useRepoSnapshot,
+  prefetchRepoSnapshot,
   useFileHistoryHashes,
   useGitRepoMutations,
 } from "./hooks/useRepositoryData";

@@ -16,6 +16,86 @@ func shortRef(sha string) string {
 	return s
 }
 
+func (s *Service) ForceCreateBranch(ctx context.Context, repoPath, branchName, startPoint string, force bool) models.ActionResult {
+	name := strings.TrimSpace(branchName)
+	if name == "" {
+		return models.ActionResult{Ok: false, Message: "Branch name cannot be empty."}
+	}
+
+	// Check if branch already exists
+	exists := s.CheckBranchExists(ctx, repoPath, name)
+	if exists {
+		// Auto-rename by appending a number
+		newName := name
+		counter := 1
+		for {
+			newName = fmt.Sprintf("%s (%d)", name, counter)
+			exists := s.CheckBranchExists(ctx, repoPath, newName)
+			if !exists {
+				break
+			}
+			counter++
+		}
+		name = newName
+	}
+
+	// Check if start point is valid
+	if startPoint != "" {
+		startExists := s.CheckBranchExists(ctx, repoPath, startPoint)
+		if !startExists {
+			return models.ActionResult{Ok: false, Message: fmt.Sprintf("Start point '%s' does not exist.", startPoint)}
+		}
+	}
+
+	// Create the branch
+	var args []string
+	if force {
+		args = []string{"checkout", "-f", name}
+	} else {
+		args = []string{"checkout", "-b", name}
+	}
+	if startPoint != "" {
+		args = append(args, startPoint)
+	}
+
+	res := s.git.Run(ctx, repoPath, args, false)
+	if res.IsSuccess() {
+		var msg string
+		if force {
+			msg = fmt.Sprintf("Branch '%s' created (force).", name)
+		} else {
+			msg = fmt.Sprintf("Branch '%s' created.", name)
+		}
+		return models.ActionResult{
+			Ok:      true,
+			Message: msg,
+			Command: res.FormattedCommand,
+		}
+	}
+
+	return models.ActionResult{
+		Ok:      false,
+		Message: firstMessage(res.StdErr, "Failed to create branch."),
+		Command: res.FormattedCommand,
+	}
+}
+
+func (s *Service) CheckBranchExists(ctx context.Context, repoPath, branchName string) bool {
+	// Check if branch exists locally
+	res := s.git.Run(ctx, repoPath, []string{"show-ref", "--verify", "--quiet", "refs/heads/" + branchName}, true)
+	if res.IsSuccess() {
+		return true
+	}
+
+	// Check if branch exists remotely
+	res = s.git.Run(ctx, repoPath, []string{"show-ref", "--verify", "--quiet", "refs/remotes/origin/" + branchName}, true)
+	if res.IsSuccess() {
+		return true
+	}
+
+	return false
+}
+
 func (s *Service) Checkout(ctx context.Context, repoPath, targetRefOrSha string) models.ActionResult {
 	cleanRef := strings.TrimSpace(targetRefOrSha)
 	if cleanRef == "" {

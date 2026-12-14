@@ -118,6 +118,12 @@ export function CommitNodeHoverCard({
       <div
         className={styles.cardBody}
         onClick={() => openCenterPeek(commit.hash, "diff")}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            openCenterPeek(commit.hash, "diff");
+          }
+        }}
         role="button"
         tabIndex={0}
       >

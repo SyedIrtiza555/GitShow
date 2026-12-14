@@ -46,7 +46,7 @@ export interface IUnifiedFilePatch {
 }
 
 const DIFF_GIT_RE = /^diff --git a\/(.+?) b\/(.+)$/;
-const HUNK_RE = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@(.*)$/;
+const HUNK_RE = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$/;
 const NOISY_FILES = [
   "package-lock.json",
   "pnpm-lock.yaml",
@@ -54,6 +54,85 @@ const NOISY_FILES = [
   "go.sum",
   "cargo.lock",
 ];
+
+/**
+ * Formats a unified diff hunk range into a human-readable line label without raw `@@` markers.
+ */
+export function formatHunkRangeLabel(
+  oldStart: number,
+  oldCount: number,
+  newStart: number,
+  newCount: number,
+): string {
+  if (oldStart === 0 && oldCount === 0 && newCount > 0) {
+    const newEnd = newStart + newCount - 1;
+    return newCount === 1
+      ? `New file · Line ${newStart}`
+      : `New file · Lines ${newStart}–${newEnd}`;
+  }
+
+  if (newCount === 0 && oldCount > 0) {
+    const oldEnd = oldStart + oldCount - 1;
+    return oldCount === 1
+      ? `Removed line ${oldStart}`
+      : `Removed lines ${oldStart}–${oldEnd}`;
+  }
+
+  const safeNewCount = Math.max(1, newCount);
+  const newEnd = newStart + safeNewCount - 1;
+  const rangeText =
+    safeNewCount === 1 ? `Line ${newStart}` : `Lines ${newStart}–${newEnd}`;
+
+  if (oldStart > 0 && oldStart !== newStart) {
+    return `${rangeText} · was line ${oldStart}`;
+  }
+  return rangeText;
+}
+
+/**
+ * Converts a raw git `@@ -a,b +c,d @@ scope` hunk header into clean display text and optional scope hint.
+ */
+export function formatRawHunkHeader(
+  rawHeader: string,
+  fallbackOldStart?: number,
+  fallbackOldLines?: number,
+  fallbackNewStart?: number,
+  fallbackNewLines?: number,
+): { label: string; scopeHint: string } {
+  const match = HUNK_RE.exec(rawHeader.trim());
+  if (match) {
+    const oldStart = Number(match[1]);
+    const oldCount = match[2] !== undefined ? Number(match[2]) : 1;
+    const newStart = Number(match[3]);
+    const newCount = match[4] !== undefined ? Number(match[4]) : 1;
+    const scopeHint = (match[5] ?? "").trim();
+    return {
+      label: formatHunkRangeLabel(oldStart, oldCount, newStart, newCount),
+      scopeHint,
+    };
+  }
+
+  if (
+    fallbackOldStart !== undefined &&
+    fallbackNewStart !== undefined &&
+    (fallbackOldLines !== undefined || fallbackNewLines !== undefined)
+  ) {
+    return {
+      label: formatHunkRangeLabel(
+        fallbackOldStart,
+        fallbackOldLines ?? 1,
+        fallbackNewStart,
+        fallbackNewLines ?? 1,
+      ),
+      scopeHint: "",
+    };
+  }
+
+  return {
+    label: rawHeader.replace(/@@/g, "").trim() || "Changed section",
+    scopeHint: "",
+  };
+}
 
 function isNoisyGeneratedFile(filePath: string): boolean {
   const lower = filePath.toLowerCase();
@@ -236,10 +315,12 @@ export function parseUnifiedFilePatches(
     const hunkMatch = HUNK_RE.exec(text);
     if (hunkMatch) {
       oldNo = Number(hunkMatch[1]);
-      newNo = Number(hunkMatch[2]);
+      const oldCount = hunkMatch[2] !== undefined ? Number(hunkMatch[2]) : 1;
+      newNo = Number(hunkMatch[3]);
+      const newCount = hunkMatch[4] !== undefined ? Number(hunkMatch[4]) : 1;
       currentHunk = {
-        header: `@@ -${hunkMatch[1]} +${hunkMatch[2]} @@`,
-        scopeHint: (hunkMatch[3] ?? "").trim(),
+        header: formatHunkRangeLabel(oldNo, oldCount, newNo, newCount),
+        scopeHint: (hunkMatch[5] ?? "").trim(),
         oldStart: oldNo,
         newStart: newNo,
         lines: [],

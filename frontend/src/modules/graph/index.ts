@@ -7,14 +7,18 @@ export { InteractiveRebaseModal } from "./components/InteractiveRebaseModal";
 // Store
 export {
   useGraphUiStore,
-  ZOOM_PRESETS,
   type IGraphUiState,
-  type CalloutDensity,
 } from "./stores/graph.store";
 
 // Utilities
+export { filterCommits } from "./utils/graphFilters";
 export {
-  computeSwimlaneLayout,
-  filterCommitsByQuery,
-  type ISwimlaneLayout,
-} from "./utils/swimlaneGeometry";
+  AGENT_LABELS,
+  ENVIRONMENT_LABELS,
+  detectBranchAgent,
+  detectCommitAgent,
+  detectCommitEnvironment,
+  type CommitAgentKind,
+  type CommitEnvironmentKind,
+  type ICommitAgentAttribution,
+} from "./utils/commitClassifier";

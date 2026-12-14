@@ -65,6 +65,88 @@ func (s *Service) ResolveRepositoryRoot(ctx context.Context, candidatePath strin
 	return abs
 }
 
+func (s *Service) SetUpstreamBranch(ctx context.Context, repoPath, branchName string) models.ActionResult {
+	// First check if the branch exists
+	exists := s.CheckBranchExists(ctx, repoPath, branchName)
+	if !exists {
+		return models.ActionResult{Ok: false, Message: fmt.Sprintf("Branch '%s' does not exist.", branchName)}
+	}
+
+	// Get the remote name (use origin by default)
+	remotes := s.readRemotesSet(ctx, repoPath)
+	if len(remotes) == 0 {
+		return models.ActionResult{Ok: false, Message: "No remote configured. Add a remote before setting upstream."}
+	}
+
+	remote := "origin"
+	if _, ok := remotes["origin"]; !ok {
+		// Get first key from map
+		for k := range remotes {
+			remote = k
+			break
+		}
+	}
+
+	// Set upstream tracking
+	args := []string{"push", "-u", remote, branchName}
+	res := s.git.Run(ctx, repoPath, args, false)
+	if res.IsSuccess() {
+		return models.ActionResult{
+			Ok:      true,
+			Message: fmt.Sprintf("Set upstream '%s' for branch '%s'.", remote, branchName),
+			Command: res.FormattedCommand,
+		}
+	}
+
+	return models.ActionResult{
+		Ok:      false,
+		Message: firstMessage(res.StdErr, "Failed to set upstream branch."),
+		Command: res.FormattedCommand,
+	}
+}
+
+// GetBranchRefs lists all local and remote branch refs for a repository
+func (s *Service) GetBranchRefs(ctx context.Context, repoPath string) (map[string]string, error) {
+	// Get all refs
+	res := s.git.Run(ctx, repoPath, []string{"show-ref"}, true)
+	if !res.IsSuccess() {
+		return nil, fmt.Errorf("failed to show refs: %s", firstMessage(res.StdErr, "git show-ref failed"))
+	}
+
+	refs := make(map[string]string)
+	lines := splitLines(res.StdOut)
+	for _, line := range lines {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		// Format: <sha> <ref>
+		parts := strings.SplitN(line, " ", 2)
+		if len(parts) == 2 {
+			sha := strings.TrimSpace(parts[0])
+			ref := strings.TrimSpace(parts[1])
+			// Extract branch name from ref
+			branchName := ref
+			if strings.HasPrefix(ref, "refs/heads/") {
+				branchName = ref[len("refs/heads/"):]
+			} else if strings.HasPrefix(ref, "refs/remotes/") {
+				// For remote branches, extract the remote and branch
+				remotePart := ref[len("refs/remotes/"):]
+				slashIdx := strings.Index(remotePart, "/")
+				if slashIdx > 0 {
+					remote := remotePart[:slashIdx]
+					branch := remotePart[slashIdx+1:]
+					// Combine remote and branch as "remote/branch"
+					branchName = remote + "/" + branch
+				}
+			}
+			refs[branchName] = sha
+		}
+	}
+
+	return refs, nil
+}
+
 func (s *Service) InitializeRepository(ctx context.Context, folderPath string) models.ActionResult {
 	clean := strings.TrimSpace(folderPath)
 	if clean == "" {
